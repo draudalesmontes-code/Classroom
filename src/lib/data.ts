@@ -718,7 +718,7 @@ export async function loadEditorDeck(userId: string, planId: string, day: number
     .from("slides")
     .select(
       `
-    id, locked, elements,
+    id, locked, marked, elements,
     image:slide_images(url,alt,description,sourceKind:source_kind,sourceLine:source_line,license,creator,landingUrl:landing_url),
     animations:slide_animations(position,elementId:element_id,effect,start,direction,durationMs:duration_ms)
   `,
@@ -728,6 +728,7 @@ export async function loadEditorDeck(userId: string, planId: string, day: number
       {
         id: string;
         locked: boolean;
+        marked: boolean;
         elements: SlideElement[] | null;
         image: ImagePick | ImagePick[] | null;
         animations: (AnimationStep & { position: number })[];
@@ -751,6 +752,7 @@ export async function loadEditorDeck(userId: string, planId: string, day: number
         id: slide.id,
         position: slide.position,
         locked: row.locked,
+        marked: row.marked,
         notes: slide.notes,
         citations: slide.citations,
         elements: row.elements ?? textElements(blank ? "" : slide.title, slide.bullets),
@@ -762,7 +764,7 @@ export async function loadEditorDeck(userId: string, planId: string, day: number
 }
 
 export async function saveEditorDeck(userId: string, deck: EditorDeck) {
-  await call(await userClient(userId), "save_editor_deck", { p_deck_id: deck.id, p_slides: deck.slides });
+  await call(await userClient(userId), "save_editor_deck", { p_deck_id: deck.id, p_title: deck.title, p_slides: deck.slides });
 }
 
 export async function monthlyImageAllowance(userId: string, now = new Date()) {

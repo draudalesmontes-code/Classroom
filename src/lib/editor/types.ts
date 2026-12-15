@@ -23,6 +23,7 @@ export type EditorSlide = {
   id: string;
   position: number;
   locked: boolean;
+  marked?: boolean;
   elements: SlideElement[];
   notes: string;
   image?: ImagePick;

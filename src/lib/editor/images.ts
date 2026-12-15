@@ -48,3 +48,12 @@ export function illustration(description: string, url: string): ImagePick {
     sourceLine: "AI-generated illustration",
   };
 }
+
+// Replacements retain their element id so animation steps still point to the picture.
+export function withImage(slide: EditorSlide, image?: ImagePick): EditorSlide {
+  const elements = slide.elements.filter((e) => e.kind !== "image");
+  const old = slide.elements.find((e) => e.kind === "image");
+  if (image) elements.push({ id: old?.id ?? "image", kind: "image", text: image.alt, position: elements.length });
+  const animations = image ? slide.animations : slide.animations.filter((a) => a.elementId !== old?.id);
+  return { ...slide, elements, animations, image };
+}

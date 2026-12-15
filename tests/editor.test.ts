@@ -98,7 +98,10 @@ test("only the requested fragment changes and no file metadata reaches the provi
   const edited = applyProposal(history(deck), proposal).present;
   assert.equal(edited.slides[0]!.elements[1]!.text, "Plants collect light energy [1]");
   assert.equal(deck.slides[0]!.elements[1]!.text, "Plants capture light energy [1]");
-  assert.doesNotMatch(JSON.stringify(editorRequest(deck, none, "s4", context, "Draw")), /private|FilePath|sourceLine/);
+  assert.doesNotMatch(
+    JSON.stringify(editorRequest(deck, none, "s4", context, "Draw")),
+    /private|FilePath|sourceLine/,
+  );
 });
 
 test("animation vocabulary and nearest effect stay exportable", () => {
@@ -121,7 +124,10 @@ test("animation steps follow the requested order and direction", async () => {
   const steps = parseAnimationRequest(text, deck.slides[3]!.elements);
   assert.deepEqual(
     steps.map((s) => [s.elementId, s.effect, s.direction, s.start]),
-    [["title", "fade", null, "on_click"], ...["b0", "b1", "b2"].map((id) => [id, "fly_in", "left", "after_previous"])],
+    [
+      ["title", "fade", null, "on_click"],
+      ...["b0", "b1", "b2"].map((id) => [id, "fly_in", "left", "after_previous"]),
+    ],
   );
   assert.deepEqual(await mock.suggestAnimations(editorRequest(deck, none, "s4", null, text)), [
     { slideId: "s4", steps },
@@ -201,4 +207,49 @@ test("search clients filter restricted licenses and incomplete credits without a
     picks.map((p) => p.sourceLine),
     ["Creator, CC BY 4.0, Openverse", "Artist, CC BY-SA 3.0, Wikimedia Commons"],
   );
+});
+
+test("playback waits for clicks and schedules simultaneous and sequential steps", async () => {
+  const { playback, effectNotice } = await import("../src/lib/editor/animations");
+  assert.match(effectNotice("Twirl the title"), /Spin/);
+  assert.equal(effectNotice("Fade in the title"), "");
+  const steps = parseAnimationRequest("fade", textElements("Sun", ["a", "b", "c"]));
+  steps[1].start = "with_previous";
+  steps[2].start = "after_previous";
+  assert.deepEqual(
+    playback(steps).map((s) => [s.group, s.delay]),
+    [
+      [1, 0],
+      [1, 0],
+      [1, 650],
+      [2, 0],
+    ],
+  );
+  assert.equal(playback(steps, true).at(-1)?.delay, 1800);
+});
+
+test("replacing an image preserves its steps and deleting it removes only those steps", async () => {
+  const { withImage } = await import("../src/lib/editor/images");
+  const s = sampleDeck().slides[3]!;
+  s.animations = parseAnimationRequest("fade title and image", s.elements);
+  const replacement = withImage(s, s.image);
+  assert.equal(replacement.elements.filter((e) => e.kind === "image").length, 1);
+  assert.equal(replacement.animations.length, 2);
+  assert.deepEqual(
+    withImage(replacement).animations.map((a) => a.elementId),
+    ["title"],
+  );
+});
+
+test("chat previews a named slide, respects explicit selections and skips locks", async () => {
+  const { chatSelection } = await import("../src/lib/editor/chat");
+  const deck = sampleDeck();
+  const current = deck.slides[0]!;
+  const select = (prompt: string) => resolveTargets(deck, chatSelection(deck, none, current, prompt), current.id);
+  assert.equal(select("Shorten the bullets on slide 3").willEdit, "Will edit: slide 3 (2 bullets)");
+  assert.equal(select("Add a new slide after slide 6").targets[0]?.position, 5);
+  assert.equal(chatSelection(deck, boxes, current, "slide 2"), boxes);
+  deck.slides[2]!.locked = true;
+  assert.equal(select("Shorten slide 3").note, "1 locked slide skipped");
+  assert.ok(select("Edit slide 18").disabled);
 });

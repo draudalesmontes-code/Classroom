@@ -1,11 +1,10 @@
 import { UserError } from "../errors";
 import { describeTarget, type Target } from "./targets";
-import type { EditorDeck, EditorSlide } from "./types";
+import type { EditorDeck, EditorSlide, Selection } from "./types";
 import { push, type History } from "./history";
 
 export type Proposal =
-  | { kind: "add_slide"; afterPosition: number; slide: EditorSlide }
-  | { kind: "edit"; targets: Target[] };
+  { kind: "add_slide"; afterPosition: number; slide: EditorSlide } | { kind: "edit"; targets: Target[] };
 
 export function proposalText(p: Proposal) {
   return p.kind === "add_slide"
@@ -37,4 +36,27 @@ export function applyProposal(state: History<EditorDeck>, p: Proposal) {
     return { ...slide, elements };
   });
   return push(state, { ...deck, slides });
+}
+
+// An explicit canvas selection takes priority over slide references in the prompt.
+export function chatSelection(
+  deck: EditorDeck,
+  original: Selection,
+  current: EditorSlide,
+  prompt: string,
+): Selection {
+  if (original.kind !== "none") return original;
+  const match = prompt.match(/\bslide\s+(\d+)\b/i);
+  const slide = match ? deck.slides[Number(match[1]) - 1] : current;
+  if (!slide) return { kind: "slides", slideIds: [] };
+  if (!/\b(add|insert|new)\b.*\bslide\b/i.test(prompt)) {
+    const kind = /\b(bullets?|body text)\b/i.test(prompt) ? "bullet" : /\btitle\b/i.test(prompt) ? "title" : null;
+    if (kind) {
+      const elementIds = slide.elements
+        .filter((e) => e.kind === kind || (kind === "bullet" && e.kind === "body"))
+        .map((e) => e.id);
+      return { kind: "elements", slideId: slide.id, elementIds };
+    }
+  }
+  return match ? { kind: "slides", slideIds: [slide.id] } : original;
 }

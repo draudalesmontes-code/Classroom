@@ -16,7 +16,11 @@ async function database() {
     migrationNames.map(async (name) => ({ name, sql: await readFile(new URL(name, migrationDir), "utf8") })),
   );
   for (const migration of migrations) {
-    assert.equal(/plan_shares|student|class_code|class-code|upvote|quiz/i.test(migration.sql), false, migration.name);
+    assert.equal(
+      /plan_shares|student|class_code|class-code|upvote|quiz/i.test(migration.sql),
+      false,
+      migration.name,
+    );
   }
   const db = new PGlite({ extensions: { pgcrypto } });
   await db.exec(`
@@ -69,6 +73,7 @@ test("editor snapshots are atomic, owner-only and limited to supported effects",
   const slide = {
     id,
     locked: true,
+    marked: true,
     elements: [{ id: "title", kind: "title", text: "Light", position: 0 }],
     image: {
       url: "https://example.com/leaf",
@@ -80,7 +85,8 @@ test("editor snapshots are atomic, owner-only and limited to supported effects",
     animations: [{ elementId: "title", effect: "fade", start: "on_click", durationMs: 650 }],
     citations: [],
   };
-  const save = (user: string) => asUser(db, user, "select save_editor_deck($1,$2)", [deck_id, JSON.stringify([slide])]);
+  const save = (user: string) =>
+    asUser(db, user, "select save_editor_deck($1,$2,$3)", [deck_id, JSON.stringify([slide]), "Sunlight"]);
   await assert.rejects(
     asUser(
       db,
@@ -91,9 +97,17 @@ test("editor snapshots are atomic, owner-only and limited to supported effects",
     /foreign key/,
   );
   await save(A);
+  assert.equal((await asUser(db, A, "select title from decks")).rows[0]!.title, "Sunlight");
+  for (const table of ["slide_images", "slide_animations"]) {
+    assert.equal(
+      (await db.query("select has_table_privilege('anon',$1,'SELECT,INSERT,UPDATE,DELETE') as allowed", [table]))
+        .rows[0]!.allowed,
+      false,
+    );
+  }
   await assert.rejects(save(B));
   for (const [table, change] of [
-    ["slides", "locked=false"],
+    ["slides", "locked=false, marked=false"],
     ["slide_images", "alt='X'"],
     ["slide_animations", "effect='spin'"],
   ]) {
@@ -118,9 +132,12 @@ test("editor snapshots are atomic, owner-only and limited to supported effects",
     /foreign key/,
   );
   slide.locked = false;
+  slide.marked = false;
   slide.animations[0]!.effect = "bounce";
   await assert.rejects(save(A), /slide_animations_effect_check/);
-  assert.deepEqual((await asUser(db, A, "select locked,title from slides")).rows, [{ locked: true, title: "Light" }]);
+  assert.deepEqual((await asUser(db, A, "select locked,marked,title from slides")).rows, [
+    { locked: true, marked: true, title: "Light" },
+  ]);
 });
 
 test("two teachers cannot see each other's plans or files", async () => {
@@ -156,7 +173,10 @@ test("two teachers cannot see each other's plans or files", async () => {
   assert.equal((claimed.rows[0]?.result as { state: string }).state, "claimed");
   await asUser(db, A, "select public.store_outline($1::uuid, $2::jsonb)", [
     planId,
-    JSON.stringify({ title: "Water", days: [{ title: "Rain", objectives: "See rain.", points: ["Rain falls."] }] }),
+    JSON.stringify({
+      title: "Water",
+      days: [{ title: "Rain", objectives: "See rain.", points: ["Rain falls."] }],
+    }),
   ]);
   const daysForB = await asUser(db, B, "select id from outline_days");
   assert.equal(daysForB.rows.length, 0);
@@ -165,12 +185,17 @@ test("two teachers cannot see each other's plans or files", async () => {
     asUser(db, A, "insert into plans (user_id, title, day_count) values ($1::uuid, 'Nope', 1)", [B]),
   );
   await assert.rejects(
-    asUser(db, B, "insert into decks (plan_id, user_id, day_index, title) values ($1::uuid, auth.uid(), 1, 'Steal')", [
-      planId,
-    ]),
+    asUser(
+      db,
+      B,
+      "insert into decks (plan_id, user_id, day_index, title) values ($1::uuid, auth.uid(), 1, 'Steal')",
+      [planId],
+    ),
   );
 
-  await asUser(db, A, "insert into storage.objects (bucket_id, name) values ('sources', $1)", [`${A}/plan/notes.txt`]);
+  await asUser(db, A, "insert into storage.objects (bucket_id, name) values ('sources', $1)", [
+    `${A}/plan/notes.txt`,
+  ]);
   const filesForB = await asUser(db, B, "select name from storage.objects");
   assert.equal(filesForB.rows.length, 0);
   await assert.rejects(

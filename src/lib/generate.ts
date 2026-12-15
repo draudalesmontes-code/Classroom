@@ -125,7 +125,7 @@ export async function writeDay(
   }
 }
 
-async function assertBudget(teacherId: string): Promise<void> {
+export async function assertBudget(teacherId: string): Promise<void> {
   if (aiStatus().mode !== "openai") return;
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   const usage = await usageSince(teacherId, since);
