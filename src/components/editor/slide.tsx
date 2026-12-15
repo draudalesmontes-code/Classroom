@@ -85,6 +85,8 @@ function Box({
   controls?: Controls;
   play?: Play;
 }) {
+  const citations = e.kind === "image" ? [] : (e.text.match(/\[\d+\]/g) ?? []);
+  const text = citations.length ? e.text.replace(/\[\d+\]/g, "").trimEnd() : e.text;
   const [editing, setEditing] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const sel = c?.selection;
@@ -113,10 +115,10 @@ function Box({
   useLayoutEffect(() => {
     if (!editing) return;
     const node = ref.current!;
-    node.innerText = e.text;
+    node.innerText = text;
     node.focus();
     window.getSelection()?.selectAllChildren(node);
-  }, [editing, e.text]);
+  }, [editing, text]);
   function select(shift = false) {
     if (!c) return;
     const next =
@@ -137,7 +139,7 @@ function Box({
     before.setEnd(r.startContainer, r.startOffset);
     const start = before.toString().length,
       end = start + r.toString().length;
-    if (end > e.text.length) return false;
+    if (end > text.length) return false;
     selection.removeAllRanges();
     c.select({ kind: "text", slideId: slide.id, elementId: e.id, start, end });
     return true;
@@ -167,7 +169,7 @@ function Box({
       className={
         "element " +
         e.kind +
-        (chosen && !c?.target ? " chosen" : "") +
+        (chosen && (!c?.target || targeted) ? " chosen" : "") +
         (c?.target && !targeted ? " dim" : "") +
         (targeted && c!.target!.length < slide.elements.length ? " changing" : "")
       }
@@ -207,7 +209,8 @@ function Box({
         }}
         onBlur={(ev) => {
           if (editing) {
-            c?.edit(e.id, ev.currentTarget.innerText);
+            const value = ev.currentTarget.innerText.replace(/\[\d+\]/g, "").trimEnd();
+            if (value !== text) c?.edit(e.id, [value, ...citations].filter(Boolean).join(" "));
             setEditing(false);
           }
         }}
@@ -222,29 +225,25 @@ function Box({
           </>
         ) : range ? (
           <>
-            {e.text.slice(0, range.start)}
-            <mark>{e.text.slice(range.start, range.end)}</mark>
-            {e.text.slice(range.end)}
+            {text.slice(0, range.start)}
+            <mark>{text.slice(range.start, range.end)}</mark>
+            {text.slice(range.end)}
           </>
         ) : (
           <>
-            {e.text
-              .split(/(\[\d+\])/)
-              .map((part, i) =>
-                i % 2
-                  ? cite(
-                      c && markers.length === 1
-                        ? c.sources.indexOf(markers[0].chunkId) + 1
-                        : Number(part.slice(1, -1)),
-                      i,
-                    )
-                  : part,
-              )}
-            {c && !/\[\d+\]/.test(e.text) && markers.map((m, i) => cite(c.sources.indexOf(m.chunkId) + 1, -i - 1))}
-            {!e.text && c && <span className="placeholder">Click to add {e.kind}</span>}
+            {text}
+            {!text && c && <span className="placeholder">Click to add {e.kind}</span>}
           </>
         )}
       </div>
+      {!image &&
+        (c && markers.length
+          ? markers.map((m, i) => cite(c.sources.indexOf(m.chunkId) + 1, i))
+          : citations.map((token, i) => cite(Number(token.slice(1, -1)), i)))}
+      {targeted &&
+        slide.elements.find((item) => c?.target?.includes(item.id))?.id === e.id &&
+        c?.target &&
+        c.target.length < slide.elements.length && <span className="badge">Will change</span>}
       {chosen && !editing && c?.floating && (range || ids.at(-1) === e.id) && (
         <button
           className="primary floating"
@@ -293,6 +292,11 @@ export function Slide({ slide, controls, play }: { slide: EditorSlide; controls?
         className={"sheet" + (controls ? " editable" : "") + (whole ? " changing" : "") + (play ? " playing" : "")}
         onClick={() => controls?.select({ kind: "none" })}
       >
+        {play && slide.marked && (
+          <span className="section-flag">
+            <Icon name="flag" />
+          </span>
+        )}
         {slide.elements.filter((e) => e.kind === "title").map(box)}
         <div className={"columns" + (slide.image ? " illustrated" : "")}>
           <div
@@ -316,7 +320,7 @@ export function Slide({ slide, controls, play }: { slide: EditorSlide; controls?
           {slide.elements.filter((e) => e.kind === "image").map(box)}
         </div>
       </div>
-      {!!controls?.target?.length && <span className="badge">Will change</span>}
+      {whole && <span className="badge">Will change</span>}
     </div>
   );
 }

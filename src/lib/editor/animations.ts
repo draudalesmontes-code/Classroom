@@ -9,7 +9,11 @@ export const SUPPORTED_EFFECTS = {
   wipe: { label: "Wipe", directions: edges },
   spin: { label: "Spin", directions: ["clockwise", "counterclockwise"] },
 } as const;
-export const START = { on_click: "On click", with_previous: "With previous", after_previous: "After previous" };
+export const START = {
+  on_click: "On click",
+  with_previous: "With previous",
+  after_previous: "After previous",
+};
 export const SPEEDS = { fast: 350, medium: 650, slow: 1100 };
 export type Effect = keyof typeof SUPPORTED_EFFECTS;
 export type AnimationStep = {
@@ -50,7 +54,7 @@ const unsupportedEffects =
 
 export function effectNotice(prompt: string) {
   const name = prompt.match(unsupportedEffects)?.[0];
-  return name ? normalizeEffect(name).message : "";
+  return name ? normalizeEffect(name[0].toUpperCase() + name.slice(1)).message : "";
 }
 
 export function parseAnimationRequest(text: string, elements: SlideElement[]): AnimationStep[] {

@@ -5,9 +5,15 @@ import { editorRequest } from "../src/lib/ai/editor-request";
 import { SUPPORTED_EFFECTS, START, normalizeEffect, parseAnimationRequest } from "../src/lib/editor/animations";
 import { applyProposal, proposalText, type Proposal } from "../src/lib/editor/chat";
 import { history, undo, redo } from "../src/lib/editor/history";
-import { imageAllowance, imageSourceLine, orderPicks, suggestImageDescription } from "../src/lib/editor/images";
+import {
+  imageAction,
+  imageAllowance,
+  imageSourceLine,
+  orderPicks,
+  suggestImageDescription,
+} from "../src/lib/editor/images";
 import { sampleDeck } from "../src/lib/editor/sample-deck";
-import { resolveTargets } from "../src/lib/editor/targets";
+import { describeAnimations, resolveTargets } from "../src/lib/editor/targets";
 import { textElements, type Selection } from "../src/lib/editor/types";
 import { emptyLessonContext } from "../src/lib/lesson-context";
 import { openAiRequestError, publicError } from "../src/lib/errors";
@@ -17,10 +23,23 @@ const boxes: Selection = { kind: "elements", slideId: "s3", elementIds: ["b0", "
 const highlight: Selection = { kind: "text", slideId: "s1", elementId: "b0", start: 7, end: 14 };
 const mock = new SampleLessonProvider();
 
+test("animation labels only count elements with steps", () => {
+  const { targets } = resolveTargets(sampleDeck(), none, "s4", "Animate");
+  const label = (prompt: string) =>
+    describeAnimations(targets, [{ slideId: "s4", steps: parseAnimationRequest(prompt, targets[0].elements) }]);
+  assert.equal(label("fade title and bullets"), "Will edit: slide 4 (title, 3 bullets)");
+  assert.equal(label("fade title, bullets and image"), "Will edit: slide 4 (title, 3 bullets, 1 image)");
+});
+
 test("current slide, multiple slides, boxes and highlights have explicit labels", () => {
   const deck = sampleDeck();
   const current = resolveTargets(deck, none, "s4");
   assert.equal(current.label, "Regenerate slide 4");
+  assert.equal(resolveTargets(deck, boxes, "s4").willEdit, "Will edit: slide 3 (2 text boxes)");
+  assert.equal(
+    resolveTargets(deck, highlight, "s1").willEdit,
+    "Will edit: slide 1 (highlighted text in bullet 1)",
+  );
   assert.equal(current.willEdit, "Will edit: slide 4 (title, 3 bullets, 1 image)");
   assert.equal(resolveTargets(deck, none, "s4", "Animate").label, "Animate slide 4");
   assert.equal(
@@ -137,7 +156,23 @@ test("animation steps follow the requested order and direction", async () => {
 test("open images have attribution and precede the AI fallback", async () => {
   const deck = sampleDeck();
   const description = suggestImageDescription(deck.slides[3]!);
+  assert.deepEqual(imageAction(deck.slides[3]!), {
+    title: "Replace image",
+    line: "Will edit: slide 4 (1 image)",
+  });
+  assert.equal(imageAction(deck.slides[0]!).line, "Will add: 1 image to slide 1");
   assert.match(description, /chloroplast/);
+  assert.doesNotMatch(description, /\[\d+\]|\s[.,!?;:]/);
+  assert.ok(description.length <= 140);
+  const slide = deck.slides[3]!;
+  const punctuated = suggestImageDescription({
+    ...slide,
+    elements: [
+      { ...slide.elements[0], text: "Inside [2] . Chloroplasts" },
+      { ...slide.elements[1], text: "Thylakoids [2] , grana [2] ." },
+    ],
+  });
+  assert.equal(punctuated, "Inside. Chloroplasts, Thylakoids, grana");
   const input = { ...editorRequest(deck, none, "s4", null, "Draw"), description, remaining: 2 };
   const picks = await mock.findImages(input);
   assert.equal(picks.length, 3);
@@ -191,7 +226,10 @@ test("search clients filter restricted licenses and incomplete credits without a
               {
                 url: "https://example.com/leaf",
                 descriptionurl: "https://example.com/file",
-                extmetadata: { Artist: { value: "<b>Artist</b>" }, LicenseShortName: { value: "CC BY-SA 3.0" } },
+                extmetadata: {
+                  Artist: { value: "<b>Artist</b>" },
+                  LicenseShortName: { value: "CC BY-SA 3.0" },
+                },
               },
             ],
           },
@@ -246,7 +284,7 @@ test("chat previews a named slide, respects explicit selections and skips locks"
   const deck = sampleDeck();
   const current = deck.slides[0]!;
   const select = (prompt: string) => resolveTargets(deck, chatSelection(deck, none, current, prompt), current.id);
-  assert.equal(select("Shorten the bullets on slide 3").willEdit, "Will edit: slide 3 (2 bullets)");
+  assert.equal(select("Shorten the bullets on slide 3").willEdit, "Will edit: slide 3 (2 text boxes)");
   assert.equal(select("Add a new slide after slide 6").targets[0]?.position, 5);
   assert.equal(chatSelection(deck, boxes, current, "slide 2"), boxes);
   deck.slides[2]!.locked = true;

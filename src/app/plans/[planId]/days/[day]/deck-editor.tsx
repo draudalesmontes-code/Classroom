@@ -5,7 +5,8 @@ import { Slide } from "@/components/editor/slide";
 import { Presenter } from "@/components/editor/presenter";
 import { history, push, redo, undo, type History } from "@/lib/editor/history";
 import { applyProposal, chatSelection, type Proposal } from "@/lib/editor/chat";
-import { withImage } from "@/lib/editor/images";
+import { recapProposal } from "@/lib/editor/sample-deck";
+import { imageAction, withImage } from "@/lib/editor/images";
 import { resolveTargets } from "@/lib/editor/targets";
 import { textElements, type EditorDeck, type EditorSlide, type Selection } from "@/lib/editor/types";
 import type { AnimationStep } from "@/lib/editor/animations";
@@ -31,11 +32,16 @@ export function DeckEditor({ initial, route, left, start = 0, seeded = false, st
     route ? new SupabaseStore(initial) : new LocalStore(initial, seeded),
   );
   const [h, setHistory] = useState(() => history(initial));
-  const deck = h.present;
-  const [index, go] = useState(start);
+  const [pending, setPending] = useState<Extract<Proposal, { kind: "add_slide" }> | undefined>(
+    state === "chat-inserted" ? recapProposal : undefined,
+  );
+  const [draft, setDraft] = useState<Proposal | undefined>(state === "chat" ? recapProposal : undefined);
+  const deck = pending ? applyProposal(h, pending).present : h.present;
+  const [current, go] = useState(start);
+  const index = pending ? pending.afterPosition + 1 : current;
   const slide = deck.slides[index] || deck.slides[0];
   const [selection, select] = useState<Selection>(() =>
-    state === "select-text"
+    state === "select-text" || state === "regen-text"
       ? {
           kind: "text",
           slideId: slide.id,
@@ -43,15 +49,25 @@ export function DeckEditor({ initial, route, left, start = 0, seeded = false, st
           start: 0,
           end: slide.elements[1].text.split(" ")[0].length,
         }
-      : none,
+      : state === "regen-boxes"
+        ? { kind: "elements", slideId: slide.id, elementIds: ["b0", "b1"] }
+        : none,
   );
   const [mode, setMode] = useState<Mode | undefined>(
-    ["regen", "animate", "add-image", "chat"].includes(state || "") ? (state as Mode) : undefined,
+    state === "regen-text" || state === "regen-boxes"
+      ? "regen"
+      : state === "animate-unsupported"
+        ? "animate"
+        : state === "chat-inserted"
+          ? "chat"
+          : ["regen", "animate", "add-image", "chat"].includes(state || "")
+            ? (state as Mode)
+            : undefined,
   );
   const [menu, setMenu] = useState<"add" | "context" | { x: number; y: number }>();
   const [remaining, setRemaining] = useState(left);
   const [chatPrompt, setChatPrompt] = useState("");
-  const [present, setPresent] = useState(state === "present");
+  const [present, setPresent] = useState(state === "present" || state === "present-marked");
   const [hint, setHint] = useState(false);
   const [highlight, setHighlight] = useState(0);
   const [preview, setPreview] = useState<AnimationStep[]>();
@@ -66,10 +82,20 @@ export function DeckEditor({ initial, route, left, start = 0, seeded = false, st
   const actionSelection = mode === "chat" ? chatSelection(deck, selection, slide, chatPrompt) : selection;
   const scope = resolveTargets(deck, actionSelection, slide.id);
   const shown =
-    mode === "chat" && actionSelection !== selection
+    mode === "chat" && draft?.kind === "edit" && actionSelection !== selection
       ? (deck.slides.find((s) => s.id === (scope.targets[0]?.slideId ?? scope.skippedLocked[0])) ?? slide)
       : slide;
   const target = scope.targets.find((t) => t.slideId === shown.id);
+  const canvasTarget =
+    mode === "chat"
+      ? draft?.kind === "edit"
+        ? draft.targets.find((t) => t.slideId === shown.id)?.elements
+        : undefined
+      : mode === "add-image"
+        ? target?.elements.filter((e) => e.kind === "image")
+        : mode
+          ? target?.elements
+          : undefined;
   const sources = [
     ...new Map(deck.slides.flatMap((s) => s.citations.map((c) => [c.chunkId, c] as const))).values(),
   ];
@@ -79,7 +105,7 @@ export function DeckEditor({ initial, route, left, start = 0, seeded = false, st
     setHistory(history(loaded));
     go(Math.min(start, loaded.slides.length - 1));
     try {
-      setHint(!localStorage.getItem("homeroom:hint"));
+      setHint(!seeded && !localStorage.getItem("homeroom:hint"));
       if (!route && !seeded) setRemaining(Number(localStorage.getItem(allowanceKey) ?? left));
     } catch {}
   }, [store, seeded, start]);
@@ -87,6 +113,8 @@ export function DeckEditor({ initial, route, left, start = 0, seeded = false, st
     active.current?.scrollIntoView({ block: "nearest" });
   }, [index, deck.slides.length]);
   function close() {
+    setDraft(undefined);
+    setPending(undefined);
     setChatPrompt("");
     setMode(undefined);
     setMenu(undefined);
@@ -126,6 +154,12 @@ export function DeckEditor({ initial, route, left, start = 0, seeded = false, st
       proposal.kind === "add_slide"
         ? { ...proposal, slide: { ...proposal.slide, id: crypto.randomUUID() } }
         : proposal;
+    if (mode === "chat" && p.kind === "add_slide") {
+      setPending(p);
+      setDraft(undefined);
+      select(none);
+      return;
+    }
     const position = p.kind === "add_slide" ? p.afterPosition + 1 : (p.targets[0]?.position ?? index);
     commit(applyProposal(h, p), position);
     select(none);
@@ -252,9 +286,9 @@ export function DeckEditor({ initial, route, left, start = 0, seeded = false, st
           </button>
           {menu === "context" && <div className="menu context-info">{context || "No lesson context yet."}</div>}
           <span className="status" role="status">
-            {status === "Saved" && <Icon name="check" size={16} />}
-            {status}
-            {status === "Save failed" && <button onClick={() => save(deck)}>Retry</button>}
+            {!pending && status === "Saved" && <Icon name="check" size={16} />}
+            {pending ? "Unsaved preview" : status}
+            {status === "Save failed" && <button onClick={() => save(h.present)}>Retry</button>}
           </span>
           <button
             className="primary"
@@ -306,7 +340,7 @@ export function DeckEditor({ initial, route, left, start = 0, seeded = false, st
           <i />
           <button className="soft" onClick={() => open("add-image")}>
             <Icon name="image" size={17} />
-            {imageSelected ? "Replace image" : "Add image"}
+            {imageAction(slide).title}
           </button>
           <button className="soft" onClick={() => open("animate")}>
             <Icon name="motion" size={17} />
@@ -369,7 +403,10 @@ export function DeckEditor({ initial, route, left, start = 0, seeded = false, st
                 onContextMenu={(e) => {
                   e.preventDefault();
                   jump(i);
-                  setMenu({ x: Math.min(innerWidth - 180, e.clientX), y: Math.min(innerHeight - 165, e.clientY) });
+                  setMenu({
+                    x: Math.min(innerWidth - 180, e.clientX),
+                    y: Math.min(innerHeight - 165, e.clientY),
+                  });
                 }}
               >
                 <input
@@ -427,7 +464,8 @@ export function DeckEditor({ initial, route, left, start = 0, seeded = false, st
               {shown.locked && "Skipped (locked) · Manual edits allowed"}
               {lockButton}
             </div>
-            <div className={"canvas" + (inserted ? " inserted" : "")}>
+            {pending && <strong className="preview-label">Preview - not saved yet</strong>}
+            <div className={"canvas" + (pending || inserted ? " inserted" : "")}>
               <Slide
                 key={shown.id}
                 slide={shown}
@@ -440,14 +478,16 @@ export function DeckEditor({ initial, route, left, start = 0, seeded = false, st
                         select,
                         edit: (id, text) => {
                           if (text !== slide.elements.find((e) => e.id === id)?.text)
-                            change({ elements: slide.elements.map((e) => (e.id === id ? { ...e, text } : e)) });
+                            change({
+                              elements: slide.elements.map((e) => (e.id === id ? { ...e, text } : e)),
+                            });
                         },
                         cite: (n) => {
                           setHighlight(n);
                           document.getElementById("source-" + n)?.scrollIntoView({ block: "nearest" });
                         },
                         sources: sources.map((c) => c.chunkId),
-                        target: mode ? (target?.elements.map((e) => e.id) ?? []) : undefined,
+                        target: canvasTarget?.map((e) => e.id),
                         floating: !mode && !imageSelected && !scope.disabled ? scope.label : undefined,
                         regenerate: () => open("regen"),
                       }
@@ -551,7 +591,18 @@ export function DeckEditor({ initial, route, left, start = 0, seeded = false, st
             setPreview([...steps]);
           }}
           flush={() => queue.current}
-          seeded={state === "add-image"}
+          demo={state}
+          draft={draft}
+          setDraft={setDraft}
+          pending={pending}
+          keep={() => {
+            if (pending) commit(applyProposal(h, pending), index);
+            close();
+          }}
+          cancelPreview={() => {
+            setDraft(pending);
+            setPending(undefined);
+          }}
         />
       )}
       {present && (

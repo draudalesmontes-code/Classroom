@@ -11,7 +11,7 @@ export function Steps({
   target: Target;
   steps: AnimationStep[];
   update: (next: AnimationStep[]) => void;
-  preview: () => void;
+  preview?: () => void;
 }) {
   return (
     <div className="steps">
@@ -108,10 +108,12 @@ export function Steps({
         <Icon name="plus" size={15} />
         Add step
       </button>
-      <button disabled={!steps.length} onClick={preview}>
-        <Icon name="play" size={15} />
-        Preview
-      </button>
+      {preview && (
+        <button disabled={!steps.length} onClick={preview}>
+          <Icon name="play" size={15} />
+          Preview
+        </button>
+      )}
     </div>
   );
 }

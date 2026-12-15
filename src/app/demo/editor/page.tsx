@@ -14,6 +14,7 @@ export default async function Demo({
   const index = Number(slide || (state ? 4 : 1)) - 1;
   const current = initial.slides[index] ?? initial.slides[0];
   if (state === "locked") current.locked = true;
+  if (state === "present-marked") current.marked = true;
   return (
     <DeckEditor
       key={slide + "-" + state}

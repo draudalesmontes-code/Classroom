@@ -1,16 +1,35 @@
 import type { EditorSlide, ImagePick } from "./types";
 
 export function suggestImageDescription(slide: EditorSlide) {
+  const phrases = slide.elements
+    .filter((e) => e.kind !== "image")
+    .map((e) => {
+      const text = e.text
+        .replace(/\[\d+\]/g, "")
+        .replace(/\s+([.,!?;:])/g, "$1")
+        .trim()
+        .replace(/[.,;:]+$/, "");
+      if (e.kind === "title") return text;
+      return text
+        .split(/\s+/)
+        .filter((word) => !/^(a|an|the|of|to|in|and|on|is|are|form|called|absorbs|surrounds)$/i.test(word))
+        .slice(0, 4)
+        .join(" ");
+    })
+    .filter(Boolean);
   return (
-    slide.elements
-      .filter((e) => e.kind !== "image")
-      .map((e) => e.text.trim())
-      .filter(Boolean)
-      .join(". ")
-      .replace(/\[\d+\]/g, "")
-      .trim()
-      .slice(0, 240) || "A clear classroom diagram"
+    phrases
+      .join(", ")
+      .slice(0, 140)
+      .replace(/[,\s]+$/, "") || "A clear classroom diagram"
   );
+}
+
+export function imageAction(slide: EditorSlide) {
+  const number = slide.position + 1;
+  return slide.image
+    ? { title: "Replace image", line: "Will edit: slide " + number + " (1 image)" }
+    : { title: "Add image", line: "Will add: 1 image to slide " + number };
 }
 
 export function imageSourceLine(pick: Pick<ImagePick, "sourceKind" | "creator" | "license">) {

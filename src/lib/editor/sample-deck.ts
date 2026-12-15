@@ -20,7 +20,12 @@ export function sampleImages(description: string): ImagePick[] {
   return [
     ["Leaf_Tissue_Structure.svg", "Leaf tissues in cross section", "Zephyris", "3.0"],
     ["Chloroplast.svg", "Inside a chloroplast", "SuperManu", "3.0"],
-    ["Simple_photosynthesis_overview.svg", "Inputs and outputs of photosynthesis", "Daniel Mayer and Yerpo", "4.0"],
+    [
+      "Simple_photosynthesis_overview.svg",
+      "Inputs and outputs of photosynthesis",
+      "Daniel Mayer and Yerpo",
+      "4.0",
+    ],
   ].map(([file, alt, creator, version], i) => {
     const sourceKind = i === 0 ? ("openverse" as const) : ("wikimedia" as const);
     const license = "CC BY-SA " + version;
@@ -130,3 +135,21 @@ export function sampleSeed(deckId: string, slideIds: string[], chunkIds: string[
   }));
   return { deck, plan: { title: deck.title, dayCount: 1, sources } };
 }
+
+export const recapProposal = {
+  kind: "add_slide" as const,
+  afterPosition: 5,
+  slide: {
+    id: "demo-recap",
+    position: 6,
+    locked: false,
+    elements: textElements("Recap: From light to stored energy", [
+      "Chlorophyll captures light in the thylakoids.",
+      "Splitting water releases oxygen.",
+      "ATP and NADPH help power sugar production.",
+    ]),
+    notes: "",
+    citations: [],
+    animations: [],
+  },
+};

@@ -1,3 +1,4 @@
+import type { AnimationStep } from "./animations";
 import type { EditorDeck, Selection, SlideElement } from "./types";
 
 export type Target = {
@@ -15,7 +16,19 @@ export function describeTarget(target: Target) {
     if (count === 1 && (kind === "title" || kind === "body")) parts.push(kind);
     else parts.push(count + " " + (count === 1 ? kind : kind === "body" ? "bodies" : kind + "s"));
   }
-  return "slide " + (target.position + 1) + " (" + (target.range ? "highlighted text" : parts.join(", ")) + ")";
+  const first = target.elements[0];
+  const location = first?.kind === "bullet" ? "bullet " + first.position : first?.kind;
+  const detail = target.range ? "highlighted text in " + location : parts.join(", ");
+  return "slide " + (target.position + 1) + " (" + (detail || "no steps") + ")";
+}
+
+export function describeAnimations(targets: Target[], animations: { slideId: string; steps: AnimationStep[] }[]) {
+  const descriptions = targets.map((target) => {
+    const steps = animations.find((a) => a.slideId === target.slideId)?.steps ?? [];
+    const elements = target.elements.filter((e) => steps.some((step) => step.elementId === e.id));
+    return describeTarget({ ...target, elements });
+  });
+  return "Will edit: " + descriptions.join(", ");
 }
 
 export function resolveTargets(
@@ -25,7 +38,9 @@ export function resolveTargets(
   action: "Regenerate" | "Animate" = "Regenerate",
 ) {
   const ids =
-    selection.kind === "slides" ? selection.slideIds : [selection.kind === "none" ? currentSlideId : selection.slideId];
+    selection.kind === "slides"
+      ? selection.slideIds
+      : [selection.kind === "none" ? currentSlideId : selection.slideId];
   const targets: Target[] = [];
   const skippedLocked: string[] = [];
   for (const slide of deck.slides) {
@@ -66,12 +81,16 @@ export function resolveTargets(
           ? "slide " + (targets[0]!.position + 1)
           : targets.length + " slides";
   const label = disabled ? (n ? "Skipped (locked)" : "No selection") : action + " " + scope;
+  const description =
+    targets.length && selection.kind === "elements" && !targets[0].elements.some((e) => e.kind === "image")
+      ? "slide " + (targets[0].position + 1) + " (" + scope + ")"
+      : targets.map(describeTarget).join(", ");
   return {
     targets,
     skippedLocked,
     label,
     disabled,
     note,
-    willEdit: disabled ? label : "Will edit: " + targets.map(describeTarget).join(", "),
+    willEdit: disabled ? label : "Will edit: " + description,
   };
 }
