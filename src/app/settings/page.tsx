@@ -1,3 +1,4 @@
+import { setPassword } from "@/app/login/actions";
 import { SignedOut } from "@/components/signed-out";
 import { aiStatus } from "@/lib/ai";
 import { DEFAULT_MODEL } from "@/lib/ai/pricing";
@@ -6,9 +7,14 @@ import { formatUsd, formatWhen, operationLabel } from "@/lib/labels";
 import { LIMITS } from "@/lib/limits";
 import { teacherContext } from "@/lib/teacher";
 
-export default async function SettingsPage() {
+export default async function SettingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ welcome?: string; error?: string; saved?: string }>;
+}) {
+  const query = await searchParams;
   const session = await teacherContext();
-  if (!session.ok) return <SignedOut reason={session.reason} />;
+  if (!session.ok) return <SignedOut />;
   const [totals, recent, status] = await Promise.all([
     usageTotals(session.teacher.id),
     usageRecent(session.teacher.id),
@@ -22,10 +28,33 @@ export default async function SettingsPage() {
           <p className="lede">
             {status.mode === "openai"
               ? `OpenAI is on, using ${status.model}. Every call records the model, token counts, and an estimated cost.`
-              : `The sample planner is on because OPENAI_API_KEY is empty. Add that key in App Secrets and Homeroom will use ${status.model}.`}
+              : `The sample planner is on because OPENAI_API_KEY is empty. Add that variable in the Vercel project and Homeroom will use ${status.model}.`}
           </p>
         </div>
       </div>
+      <section className="panel stack">
+        <h2>Password</h2>
+        {query.welcome ? <p>Welcome. Set a password so you can sign in without the email link.</p> : null}
+        {query.saved ? <p role="status">Password saved.</p> : null}
+        {query.error === "password" ? (
+          <p className="alert" role="alert">
+            Use at least 8 characters, and type the same password twice.
+          </p>
+        ) : null}
+        <form className="stack" action={setPassword}>
+          <label>
+            New password
+            <input name="password" type="password" autoComplete="new-password" minLength={8} required />
+          </label>
+          <label>
+            Confirm password
+            <input name="confirm" type="password" autoComplete="new-password" minLength={8} required />
+          </label>
+          <button className="button" type="submit">
+            Save password
+          </button>
+        </form>
+      </section>
       <section className="panel">
         <p>
           Configured model: <strong>{status.model}</strong>

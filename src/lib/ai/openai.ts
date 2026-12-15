@@ -126,7 +126,7 @@ export class OpenAILessonProvider implements LessonProvider {
 
 function getClient(): OpenAI {
   const key = process.env.OPENAI_API_KEY?.trim() ?? "";
-  if (!key) throw new UserError("Add OPENAI_API_KEY in App Secrets to draft with OpenAI.");
+  if (!key) throw new UserError("Add OPENAI_API_KEY to draft with OpenAI.");
   client ??= new OpenAI({ apiKey: key, maxRetries: 0, timeout: 120_000 });
   return client;
 }
@@ -134,7 +134,7 @@ function getClient(): OpenAI {
 function friendlyAiError(error: unknown): UserError {
   if (error instanceof UserError) return error;
   if (error instanceof OpenAI.APIError) {
-    if (error.status === 401) return new UserError("OpenAI rejected the API key. Check OPENAI_API_KEY in App Secrets.");
+    if (error.status === 401) return new UserError("OpenAI rejected the API key. Check OPENAI_API_KEY.");
     if (error.status === 429) return new UserError("OpenAI is rate-limiting this key. Wait a minute and try again.");
     return new UserError("OpenAI had an error. Try again in a moment.");
   }

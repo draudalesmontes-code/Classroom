@@ -13,7 +13,7 @@ export type ActionResult<T extends object = object> = (T & { ok: true }) | { ok:
 
 export async function createPlan(formData: FormData): Promise<ActionResult<{ planId: string }>> {
   const session = await teacherContext();
-  if (!session.ok) return { ok: false, error: sessionMessage(session) };
+  if (!session.ok) return { ok: false, error: sessionMessage() };
   try {
     const planId = await ingestPlan(session.teacher.id, formData);
     revalidatePath("/");
@@ -25,7 +25,7 @@ export async function createPlan(formData: FormData): Promise<ActionResult<{ pla
 
 export async function generateOutline(planId: string, retry = false): Promise<ActionResult<{ pending: boolean }>> {
   const session = await teacherContext();
-  if (!session.ok) return { ok: false, error: sessionMessage(session) };
+  if (!session.ok) return { ok: false, error: sessionMessage() };
   if (!isUuid(planId)) return { ok: false, error: "That plan was not found." };
   try {
     const result = await startOutline(session.teacher.id, planId, retry);
@@ -39,7 +39,7 @@ export async function generateOutline(planId: string, retry = false): Promise<Ac
 
 export async function saveOutlineAction(planId: string, input: OutlineInput): Promise<ActionResult> {
   const session = await teacherContext();
-  if (!session.ok) return { ok: false, error: sessionMessage(session) };
+  if (!session.ok) return { ok: false, error: sessionMessage() };
   if (!isUuid(planId)) return { ok: false, error: "That plan was not found." };
   try {
     await persistOutline(session.teacher.id, planId, input);
@@ -53,7 +53,7 @@ export async function saveOutlineAction(planId: string, input: OutlineInput): Pr
 
 export async function approveOutlineAction(planId: string, input: OutlineInput): Promise<ActionResult> {
   const session = await teacherContext();
-  if (!session.ok) return { ok: false, error: sessionMessage(session) };
+  if (!session.ok) return { ok: false, error: sessionMessage() };
   if (!isUuid(planId)) return { ok: false, error: "That plan was not found." };
   try {
     await approveOutline(session.teacher.id, planId, input);
@@ -66,7 +66,7 @@ export async function approveOutlineAction(planId: string, input: OutlineInput):
 
 export async function generateDay(planId: string, day: number, retry = false): Promise<ActionResult<{ pending: boolean }>> {
   const session = await teacherContext();
-  if (!session.ok) return { ok: false, error: sessionMessage(session) };
+  if (!session.ok) return { ok: false, error: sessionMessage() };
   if (!isUuid(planId)) return { ok: false, error: "That plan was not found." };
   try {
     const result = await writeDay(session.teacher.id, planId, day, retry);
@@ -84,7 +84,7 @@ export async function generateDay(planId: string, day: number, retry = false): P
 
 export async function saveSlide(planId: string, slideId: string, input: SlideInput): Promise<ActionResult> {
   const session = await teacherContext();
-  if (!session.ok) return { ok: false, error: sessionMessage(session) };
+  if (!session.ok) return { ok: false, error: sessionMessage() };
   if (!isUuid(planId) || !isUuid(slideId)) return { ok: false, error: "That slide was not found." };
   const normalized = normalizeSlide(input);
   if (!normalized.ok) return { ok: false, error: normalized.error };
@@ -101,7 +101,7 @@ export async function saveSlide(planId: string, slideId: string, input: SlideInp
 
 export async function removePlan(planId: string): Promise<ActionResult> {
   const session = await teacherContext();
-  if (!session.ok) return { ok: false, error: sessionMessage(session) };
+  if (!session.ok) return { ok: false, error: sessionMessage() };
   if (!isUuid(planId)) return { ok: false, error: "That plan was not found." };
   try {
     const removed = await deletePlan(session.teacher.id, planId);

@@ -11,7 +11,7 @@ import { teacherContext } from "@/lib/teacher";
 export default async function DayPage({ params }: { params: Promise<{ planId: string; day: string }> }) {
   const { planId, day } = await params;
   const session = await teacherContext();
-  if (!session.ok) return <SignedOut reason={session.reason} />;
+  if (!session.ok) return <SignedOut />;
   const dayIndex = Number(day);
   if (!isUuid(planId) || !Number.isInteger(dayIndex)) notFound();
   const plan = await getPlan(session.teacher.id, planId);

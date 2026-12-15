@@ -5,7 +5,7 @@ import { teacherContext } from "@/lib/teacher";
 
 export default async function NewPlanPage() {
   const session = await teacherContext();
-  if (!session.ok) return <SignedOut reason={session.reason} />;
+  if (!session.ok) return <SignedOut />;
   const status = aiStatus();
   return (
     <>

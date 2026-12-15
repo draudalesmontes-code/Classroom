@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { PGlite } from "@electric-sql/pglite";
 import { zodTextFormat } from "openai/helpers/zod";
 import { SampleLessonProvider } from "../src/lib/ai/sample";
 import { estimateCost } from "../src/lib/ai/pricing";
@@ -152,26 +150,6 @@ test("structured output schemas build", () => {
   assert.equal(outline.type, "json_schema");
   assert.equal(deck.type, "json_schema");
   assert.equal(outline.strict, true);
-});
-
-test("database migration applies", async () => {
-  const db = new PGlite();
-  const migration = await readFile(new URL("../migrations/001_init.sql", import.meta.url), "utf8");
-  await db.exec(migration);
-  const plans = await db.query<{ id: string }>(
-    "insert into plans (id, teacher_id, title, day_count) values ($1, $2, $3, $4) returning id",
-    ["22222222-2222-4222-8222-222222222222", "teacher-test", "Rivers", 3],
-  );
-  assert.equal(plans.rows[0]?.id, "22222222-2222-4222-8222-222222222222");
-  const age = await db.query<{ ok: boolean }>("select now() - interval '2 minutes' < now() as ok");
-  assert.equal(age.rows[0]?.ok, true);
-  const cited = await db.query<{ n: number }>(
-    `insert into sources (id, plan_id, teacher_id, kind, title, url, position)
-     values ('33333333-3333-4333-8333-333333333333', '22222222-2222-4222-8222-222222222222', 'teacher-test', 'url', 'Water', 'https://example.com/w', 0)
-     returning position as n`,
-  );
-  assert.equal(cited.rows[0]?.n, 0);
-  await db.close();
 });
 
 function assertCited(slides: { title: string; bullets: string[]; citations: { target: string; targetIndex: number; chunkId: string }[] }[], chunks: SourceChunkInput[]) {

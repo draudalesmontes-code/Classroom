@@ -1,42 +1,25 @@
 import "server-only";
 
-import { headers } from "next/headers";
-import { getIdentity } from "../../cursor/identity.js";
+import { createClient } from "./supabase/server";
 
 export type Teacher = {
   id: string;
   name: string;
-  stage: "production" | "preview";
+  email: string;
 };
 
-export type TeacherSession =
-  | { ok: true; teacher: Teacher }
-  | { ok: false; reason: "signed-out" | "not-a-teacher" };
-
-type IdentityShape = {
-  verified: boolean;
-  kind?: string;
-  sub?: string;
-  name?: string;
-  stage?: string;
-};
+export type TeacherSession = { ok: true; teacher: Teacher } | { ok: false; reason: "signed-out" };
 
 export async function teacherContext(): Promise<TeacherSession> {
-  const identity = (await getIdentity(await headers())) as IdentityShape;
-  if (!identity.verified) return { ok: false, reason: "signed-out" };
-  if (identity.kind !== "person" || !identity.sub) return { ok: false, reason: "not-a-teacher" };
-  const stage = identity.stage === "preview" ? "preview" : "production";
-  return {
-    ok: true,
-    teacher: {
-      id: stage === "preview" ? `preview:${identity.sub}` : identity.sub,
-      name: identity.name?.trim() || "Teacher",
-      stage,
-    },
-  };
+  const supabase = await createClient();
+  if (!supabase) return { ok: false, reason: "signed-out" };
+  const { data, error } = await supabase.auth.getUser();
+  if (error || !data.user) return { ok: false, reason: "signed-out" };
+  const metadataName = data.user.user_metadata?.name;
+  const name = typeof metadataName === "string" && metadataName.trim() ? metadataName.trim() : data.user.email || "Teacher";
+  return { ok: true, teacher: { id: data.user.id, name, email: data.user.email ?? "" } };
 }
 
-export function sessionMessage(session: { ok: false; reason: "signed-out" | "not-a-teacher" }): string {
-  if (session.reason === "not-a-teacher") return "Homeroom is for a signed-in teacher.";
+export function sessionMessage(): string {
   return "Sign in to use Homeroom.";
 }

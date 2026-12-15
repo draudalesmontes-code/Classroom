@@ -1,7 +1,10 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ["@electric-sql/pglite", "pdfjs-dist", "unpdf"],
+  serverExternalPackages: ["pdfjs-dist", "unpdf", "@sparticuz/chromium", "puppeteer-core"],
+  outputFileTracingIncludes: {
+    "/api/plans/\\[planId\\]/days/\\[day\\]/pdf": ["./node_modules/@sparticuz/chromium/bin/**/*"],
+  },
   experimental: {
     serverActions: {
       bodySizeLimit: "20mb",

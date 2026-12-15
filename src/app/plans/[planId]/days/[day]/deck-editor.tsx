@@ -120,6 +120,32 @@ export function DeckEditor({
             <span className="button ghost">Next day</span>
           )}
           <button
+            className="button ghost"
+            type="button"
+            onClick={async () => {
+              if (dirty) {
+                const ok = await persist();
+                if (!ok) return;
+              }
+              window.location.assign(`/api/plans/${planId}/days/${dayIndex}/pdf`);
+            }}
+          >
+            Download PDF
+          </button>
+          <button
+            className="button ghost"
+            type="button"
+            onClick={async () => {
+              if (dirty) {
+                const ok = await persist();
+                if (!ok) return;
+              }
+              router.push(`/plans/${planId}/days/${dayIndex}/print`);
+            }}
+          >
+            Print to PDF
+          </button>
+          <button
             className="button secondary"
             type="button"
             onClick={async () => {

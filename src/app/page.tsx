@@ -7,7 +7,7 @@ import { teacherContext } from "@/lib/teacher";
 
 export default async function HomePage() {
   const session = await teacherContext();
-  if (!session.ok) return <SignedOut reason={session.reason} />;
+  if (!session.ok) return <SignedOut />;
   const [plans, decks] = await Promise.all([listPlans(session.teacher.id), listDeckLinks(session.teacher.id)]);
   return (
     <>

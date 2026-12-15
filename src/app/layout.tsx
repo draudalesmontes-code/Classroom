@@ -3,6 +3,7 @@ import Link from "next/link";
 import "@fontsource/fraunces/latin-600.css";
 import "@fontsource/source-sans-3/latin-400.css";
 import "@fontsource/source-sans-3/latin-600.css";
+import { signOut } from "@/app/login/actions";
 import { teacherContext } from "@/lib/teacher";
 import "./globals.css";
 
@@ -32,12 +33,21 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <Link href="/plans/new">New plan</Link>
             <Link href="/settings">Usage</Link>
           </nav>
-          <p className="who">{name}</p>
+          <div className="who">
+            <span>{name}</span>
+            {session.ok ? (
+              <form action={signOut}>
+                <button className="text-button" type="submit">
+                  Sign out
+                </button>
+              </form>
+            ) : null}
+          </div>
         </header>
         <div className="content" id="main">
           {children}
         </div>
-        <p className="foot">No third-party analytics. Lesson text stays in your Homeroom account.</p>
+        <p className="foot">No third-party analytics.</p>
       </body>
     </html>
   );

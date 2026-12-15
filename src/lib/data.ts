@@ -1,10 +1,10 @@
 import "server-only";
 
-import { randomUUID } from "node:crypto";
-import { sql, withTransaction, type QueryFn } from "./db";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { UserError } from "./errors";
 import type { OutlineInput, SlideInput } from "./forms";
 import { asNumber, asStrings } from "./labels";
+import { createClient } from "./supabase/server";
 import type { SourceChunkInput, SourceKind, UsageEvent } from "./ai/types";
 
 export type PlanRecord = {
@@ -16,10 +16,7 @@ export type PlanRecord = {
   updatedAt: string;
 };
 
-export type PlanSummary = PlanRecord & {
-  sourceCount: number;
-  deckCount: number;
-};
+export type PlanSummary = PlanRecord & { sourceCount: number; deckCount: number };
 
 export type SourceRecord = {
   id: string;
@@ -70,16 +67,47 @@ export type DeckRecord = {
   slides: SlideRecord[];
 };
 
-type PlanSql = {
+type PlanRow = {
   id: string;
-  title: string;
+  title: string | null;
   day_count: number | string;
   status: string;
   error: string | null;
-  updated_at: string | Date;
+  updated_at: string;
 };
 
-function planFrom(row: PlanSql): PlanRecord {
+const SAFE_RPC = [
+  "That plan was not found.",
+  "The outline was already saved. Refresh the page.",
+  "This outline is already locked in.",
+  "That slide was not found.",
+  "That file path is not yours.",
+  "Sign in to use Homeroom.",
+];
+
+async function userClient(userId: string): Promise<SupabaseClient> {
+  const supabase = await createClient();
+  if (!supabase) throw new UserError("Homeroom is not connected to Supabase yet.");
+  const { data, error } = await supabase.auth.getUser();
+  if (error || !data.user || data.user.id !== userId) throw new UserError("Sign in to use Homeroom.");
+  return supabase;
+}
+
+function rpcError(message: string): UserError {
+  const text = message.replace(/^.*ERROR:\s*/i, "").split("\n")[0]?.trim() ?? "";
+  const known = SAFE_RPC.find((item) => text.includes(item));
+  if (known) return new UserError(known);
+  if (!/sk-|bearer |api[_-]?key/i.test(text)) console.error("homeroom rpc", text.slice(0, 180));
+  return new UserError("That couldn't be saved. Try again.");
+}
+
+async function call<T>(supabase: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.rpc(fn, args);
+  if (error) throw rpcError(error.message);
+  return data as T;
+}
+
+function planFrom(row: PlanRow): PlanRecord {
   return {
     id: row.id,
     title: row.title ?? "",
@@ -90,106 +118,145 @@ function planFrom(row: PlanSql): PlanRecord {
   };
 }
 
-export async function countPlans(teacherId: string): Promise<number> {
-  const rows = await sql<{ n: number | string }>("select count(*) as n from plans where teacher_id = $1", [teacherId]);
-  return asNumber(rows[0]?.n);
+function outlinePayload(input: { title: string; days: { title: string; objectives: string; points: string[] }[] }) {
+  return {
+    title: input.title,
+    days: input.days.map((day) => ({ title: day.title, objectives: day.objectives, points: day.points })),
+  };
 }
 
-export async function getPlan(teacherId: string, planId: string): Promise<PlanRecord | null> {
-  const rows = await sql<PlanSql>(
-    "select id, title, day_count, status, error, updated_at from plans where id = $1 and teacher_id = $2",
-    [planId, teacherId],
-  );
-  return rows[0] ? planFrom(rows[0]) : null;
+export async function countPlans(userId: string): Promise<number> {
+  const supabase = await userClient(userId);
+  const { count, error } = await supabase.from("plans").select("id", { count: "exact", head: true });
+  if (error) throw new UserError("Couldn't load your plans.");
+  return count ?? 0;
 }
 
-export async function listPlans(teacherId: string): Promise<PlanSummary[]> {
-  const rows = await sql<PlanSql & { source_count: number | string; deck_count: number | string }>(
-    `select p.id, p.title, p.day_count, p.status, p.error, p.updated_at,
-            (select count(*) from sources s where s.plan_id = p.id and s.teacher_id = p.teacher_id) as source_count,
-            (select count(*) from decks d where d.plan_id = p.id and d.teacher_id = p.teacher_id) as deck_count
-     from plans p
-     where p.teacher_id = $1
-     order by p.updated_at desc
-     limit 24`,
-    [teacherId],
-  );
-  return rows.map((row) => ({
-    ...planFrom(row),
-    sourceCount: asNumber(row.source_count),
-    deckCount: asNumber(row.deck_count),
+export async function getPlan(userId: string, planId: string): Promise<PlanRecord | null> {
+  const supabase = await userClient(userId);
+  const { data, error } = await supabase
+    .from("plans")
+    .select("id, title, day_count, status, error, updated_at")
+    .eq("id", planId)
+    .maybeSingle();
+  if (error) throw new UserError("Couldn't load that plan.");
+  return data ? planFrom(data as PlanRow) : null;
+}
+
+export async function listPlans(userId: string): Promise<PlanSummary[]> {
+  const supabase = await userClient(userId);
+  const { data, error } = await supabase
+    .from("plans")
+    .select("id, title, day_count, status, error, updated_at")
+    .order("updated_at", { ascending: false })
+    .limit(24);
+  if (error) throw new UserError("Couldn't load your plans.");
+  const plans = (data ?? []) as PlanRow[];
+  const ids = plans.map((plan) => plan.id);
+  const [sources, decks] = await Promise.all([
+    ids.length === 0
+      ? Promise.resolve([] as { plan_id: string }[])
+      : supabase.from("sources").select("plan_id").in("plan_id", ids).then(unwrapList<{ plan_id: string }>),
+    ids.length === 0
+      ? Promise.resolve([] as { plan_id: string }[])
+      : supabase.from("decks").select("plan_id").in("plan_id", ids).then(unwrapList<{ plan_id: string }>),
+  ]);
+  return plans.map((plan) => ({
+    ...planFrom(plan),
+    sourceCount: sources.filter((row) => row.plan_id === plan.id).length,
+    deckCount: decks.filter((row) => row.plan_id === plan.id).length,
   }));
 }
 
-export async function listDeckLinks(teacherId: string): Promise<DeckLink[]> {
-  const rows = await sql<{ plan_id: string; day_index: number | string; title: string }>(
-    "select plan_id, day_index, title from decks where teacher_id = $1 order by day_index",
-    [teacherId],
-  );
-  return rows.map((row) => ({ planId: row.plan_id, dayIndex: asNumber(row.day_index), title: row.title }));
-}
-
-export async function listSources(teacherId: string, planId: string): Promise<SourceRecord[]> {
-  const rows = await sql<{
-    id: string;
-    kind: string;
-    title: string;
-    url: string | null;
-    filename: string | null;
-    position: number | string;
-  }>(
-    "select id, kind, title, url, filename, position from sources where plan_id = $1 and teacher_id = $2 order by position",
-    [planId, teacherId],
-  );
-  return rows.map((row) => ({
-    id: row.id,
-    kind: row.kind as SourceKind,
+export async function listDeckLinks(userId: string): Promise<DeckLink[]> {
+  const supabase = await userClient(userId);
+  const { data, error } = await supabase.from("decks").select("plan_id, day_index, title").order("day_index");
+  if (error) throw new UserError("Couldn't load your decks.");
+  return ((data ?? []) as { plan_id: string; day_index: number | string; title: string }[]).map((row) => ({
+    planId: row.plan_id,
+    dayIndex: asNumber(row.day_index),
     title: row.title,
-    url: row.url,
-    filename: row.filename,
-    position: asNumber(row.position),
   }));
 }
 
-export async function listChunks(teacherId: string, planId: string): Promise<SourceChunkInput[]> {
-  const rows = await sql<{
+export async function listSources(userId: string, planId: string): Promise<SourceRecord[]> {
+  const supabase = await userClient(userId);
+  const { data, error } = await supabase
+    .from("sources")
+    .select("id, kind, title, url, filename, position")
+    .eq("plan_id", planId)
+    .order("position");
+  if (error) throw new UserError("Couldn't load those sources.");
+  return ((data ?? []) as { id: string; kind: string; title: string; url: string | null; filename: string | null; position: number | string }[]).map(
+    (row) => ({
+      id: row.id,
+      kind: row.kind as SourceKind,
+      title: row.title,
+      url: row.url,
+      filename: row.filename,
+      position: asNumber(row.position),
+    }),
+  );
+}
+
+export async function listChunks(userId: string, planId: string): Promise<SourceChunkInput[]> {
+  const supabase = await userClient(userId);
+  const { data, error } = await supabase
+    .from("source_chunks")
+    .select("id, chunk_index, page_number, text, source_id")
+    .eq("plan_id", planId)
+    .order("chunk_index");
+  if (error) throw new UserError("Couldn't load the source text.");
+  const chunks = (data ?? []) as {
     id: string;
     chunk_index: number | string;
     page_number: number | string | null;
     text: string;
-    source_title: string;
-    kind: string;
-    url: string | null;
-    filename: string | null;
-  }>(
-    `select sc.id, sc.chunk_index, sc.page_number, sc.text, s.title as source_title, s.kind, s.url, s.filename
-     from source_chunks sc
-     join sources s on s.id = sc.source_id and s.teacher_id = sc.teacher_id
-     where sc.plan_id = $1 and sc.teacher_id = $2
-     order by s.position, sc.chunk_index`,
-    [planId, teacherId],
-  );
-  return rows.map((row) => ({
-    id: row.id,
-    text: row.text,
-    pageNumber: row.page_number == null ? null : asNumber(row.page_number),
-    chunkIndex: asNumber(row.chunk_index),
-    sourceTitle: row.source_title,
-    sourceKind: row.kind as SourceKind,
-    url: row.url,
-    filename: row.filename,
-  }));
+    source_id: string;
+  }[];
+  const sourceIds = [...new Set(chunks.map((chunk) => chunk.source_id))];
+  const sources =
+    sourceIds.length === 0
+      ? []
+      : await supabase
+          .from("sources")
+          .select("id, title, kind, url, filename, position")
+          .in("id", sourceIds)
+          .then(unwrapList<{ id: string; title: string; kind: string; url: string | null; filename: string | null; position: number | string }>);
+  const byId = new Map(sources.map((source) => [source.id, source]));
+  return chunks
+    .map((chunk) => {
+      const source = byId.get(chunk.source_id);
+      return {
+        id: chunk.id,
+        text: chunk.text,
+        pageNumber: chunk.page_number == null ? null : asNumber(chunk.page_number),
+        chunkIndex: asNumber(chunk.chunk_index),
+        sourceTitle: source?.title ?? "Source",
+        sourceKind: (source?.kind ?? "text") as SourceKind,
+        url: source?.url ?? null,
+        filename: source?.filename ?? null,
+        position: source ? asNumber(source.position) : 0,
+      };
+    })
+    .sort((a, b) => a.position - b.position || a.chunkIndex - b.chunkIndex)
+    .map(({ position: _position, ...chunk }) => chunk);
 }
 
-export async function listOutline(teacherId: string, planId: string): Promise<OutlineDayRecord[]> {
-  const days = await sql<{ id: string; day_index: number | string; title: string; objectives: string }>(
-    "select id, day_index, title, objectives from outline_days where plan_id = $1 and teacher_id = $2 order by position, day_index",
-    [planId, teacherId],
-  );
-  const points = await sql<{ id: string; day_id: string; text: string }>(
-    "select id, day_id, text from outline_points where plan_id = $1 and teacher_id = $2 order by position",
-    [planId, teacherId],
-  );
+export async function listOutline(userId: string, planId: string): Promise<OutlineDayRecord[]> {
+  const supabase = await userClient(userId);
+  const days = await supabase
+    .from("outline_days")
+    .select("id, day_index, title, objectives, position")
+    .eq("plan_id", planId)
+    .order("position")
+    .then(unwrapList<{ id: string; day_index: number | string; title: string; objectives: string; position: number | string }>);
+  const points = await supabase
+    .from("outline_points")
+    .select("id, day_id, text, position")
+    .eq("plan_id", planId)
+    .order("position")
+    .then(unwrapList<{ id: string; day_id: string; text: string; position: number | string }>);
   return days.map((day) => ({
     id: day.id,
     dayIndex: asNumber(day.day_index),
@@ -199,47 +266,65 @@ export async function listOutline(teacherId: string, planId: string): Promise<Ou
   }));
 }
 
-export async function listDecks(teacherId: string, planId: string): Promise<DeckLink[]> {
-  const rows = await sql<{ plan_id: string; day_index: number | string; title: string }>(
-    "select plan_id, day_index, title from decks where plan_id = $1 and teacher_id = $2 order by day_index",
-    [planId, teacherId],
-  );
-  return rows.map((row) => ({ planId: row.plan_id, dayIndex: asNumber(row.day_index), title: row.title }));
+export async function listDecks(userId: string, planId: string): Promise<DeckLink[]> {
+  const supabase = await userClient(userId);
+  const { data, error } = await supabase.from("decks").select("plan_id, day_index, title").eq("plan_id", planId).order("day_index");
+  if (error) throw new UserError("Couldn't load the decks.");
+  return ((data ?? []) as { plan_id: string; day_index: number | string; title: string }[]).map((row) => ({
+    planId: row.plan_id,
+    dayIndex: asNumber(row.day_index),
+    title: row.title,
+  }));
 }
 
-export async function getDeck(teacherId: string, planId: string, dayIndex: number): Promise<DeckRecord | null> {
-  const decks = await sql<{ id: string; day_index: number | string; title: string }>(
-    "select id, day_index, title from decks where plan_id = $1 and teacher_id = $2 and day_index = $3",
-    [planId, teacherId, dayIndex],
-  );
-  const deck = decks[0];
+export async function getDeck(userId: string, planId: string, dayIndex: number): Promise<DeckRecord | null> {
+  const supabase = await userClient(userId);
+  const { data, error } = await supabase
+    .from("decks")
+    .select("id, day_index, title")
+    .eq("plan_id", planId)
+    .eq("day_index", dayIndex)
+    .maybeSingle();
+  if (error) throw new UserError("Couldn't load that deck.");
+  const deck = data as { id: string; day_index: number | string; title: string } | null;
   if (!deck) return null;
-  const slides = await sql<{ id: string; position: number | string; title: string; bullets: unknown; speaker_notes: string }>(
-    "select id, position, title, bullets, speaker_notes from slides where deck_id = $1 and teacher_id = $2 order by position",
-    [deck.id, teacherId],
-  );
-  const citations = await sql<{
-    slide_id: string;
-    chunk_id: string;
-    target: string;
-    target_index: number | string;
-    claim: string;
-    chunk_index: number | string;
-    page_number: number | string | null;
-    source_title: string;
-    source_kind: string;
-    url: string | null;
-    filename: string | null;
-  }>(
-    `select c.slide_id, c.chunk_id, c.target, c.target_index, c.claim,
-            sc.chunk_index, sc.page_number, s.title as source_title, s.kind as source_kind, s.url, s.filename
-     from citations c
-     join source_chunks sc on sc.id = c.chunk_id and sc.teacher_id = c.teacher_id
-     join sources s on s.id = sc.source_id and s.teacher_id = c.teacher_id
-     where c.plan_id = $1 and c.teacher_id = $2 and c.slide_id in (select id from slides where deck_id = $3 and teacher_id = $2)
-     order by c.target, c.target_index`,
-    [planId, teacherId, deck.id],
-  );
+  const slides = await supabase
+    .from("slides")
+    .select("id, position, title, bullets, speaker_notes")
+    .eq("deck_id", deck.id)
+    .order("position")
+    .then(unwrapList<{ id: string; position: number | string; title: string; bullets: unknown; speaker_notes: string }>);
+  const slideIds = slides.map((slide) => slide.id);
+  const citations =
+    slideIds.length === 0
+      ? []
+      : await supabase
+          .from("citations")
+          .select("slide_id, chunk_id, target, target_index, claim")
+          .in("slide_id", slideIds)
+          .then(
+            unwrapList<{ slide_id: string; chunk_id: string; target: string; target_index: number | string; claim: string }>,
+          );
+  const chunkIds = [...new Set(citations.map((citation) => citation.chunk_id))];
+  const chunks =
+    chunkIds.length === 0
+      ? []
+      : await supabase
+          .from("source_chunks")
+          .select("id, chunk_index, page_number, source_id")
+          .in("id", chunkIds)
+          .then(unwrapList<{ id: string; chunk_index: number | string; page_number: number | string | null; source_id: string }>);
+  const sourceIds = [...new Set(chunks.map((chunk) => chunk.source_id))];
+  const sources =
+    sourceIds.length === 0
+      ? []
+      : await supabase
+          .from("sources")
+          .select("id, title, kind, url, filename")
+          .in("id", sourceIds)
+          .then(unwrapList<{ id: string; title: string; kind: string; url: string | null; filename: string | null }>);
+  const chunkById = new Map(chunks.map((chunk) => [chunk.id, chunk]));
+  const sourceById = new Map(sources.map((source) => [source.id, source]));
   return {
     id: deck.id,
     dayIndex: asNumber(deck.day_index),
@@ -252,322 +337,204 @@ export async function getDeck(teacherId: string, planId: string, dayIndex: numbe
       notes: slide.speaker_notes,
       citations: citations
         .filter((citation) => citation.slide_id === slide.id)
-        .map((citation) => ({
-          target: citation.target as CitationRecord["target"],
-          targetIndex: asNumber(citation.target_index),
-          chunkId: citation.chunk_id,
-          claim: citation.claim,
-          labelTitle: citation.source_title,
-          kind: citation.source_kind,
-          url: citation.url,
-          filename: citation.filename,
-          pageNumber: citation.page_number == null ? null : asNumber(citation.page_number),
-          chunkIndex: asNumber(citation.chunk_index),
-        })),
+        .map((citation) => {
+          const chunk = chunkById.get(citation.chunk_id);
+          const source = chunk ? sourceById.get(chunk.source_id) : undefined;
+          return {
+            target: citation.target as CitationRecord["target"],
+            targetIndex: asNumber(citation.target_index),
+            chunkId: citation.chunk_id,
+            claim: citation.claim,
+            labelTitle: source?.title ?? "Source",
+            kind: source?.kind ?? "text",
+            url: source?.url ?? null,
+            filename: source?.filename ?? null,
+            pageNumber: chunk?.page_number == null ? null : asNumber(chunk.page_number),
+            chunkIndex: chunk ? asNumber(chunk.chunk_index) : 0,
+          };
+        }),
     })),
   };
 }
 
+export type StoredSource = {
+  id: string;
+  kind: SourceKind;
+  title: string;
+  url: string | null;
+  filename: string | null;
+  storagePath: string | null;
+  position: number;
+  chunks: { id: string; text: string; pageNumber: number | null; chunkIndex: number; charStart: number | null; charEnd: number | null }[];
+};
+
+export async function insertSourcedPlan(
+  userId: string,
+  plan: { id: string; title: string; dayCount: number; sources: StoredSource[] },
+): Promise<string> {
+  const supabase = await userClient(userId);
+  return call<string>(supabase, "create_plan", {
+    p_plan: {
+      id: plan.id,
+      title: plan.title,
+      dayCount: plan.dayCount,
+      sources: plan.sources.map((source) => ({
+        id: source.id,
+        kind: source.kind,
+        title: source.title,
+        url: source.url,
+        filename: source.filename,
+        storagePath: source.storagePath,
+        position: source.position,
+        chunks: source.chunks.map((chunk) => ({
+          id: chunk.id,
+          chunkIndex: chunk.chunkIndex,
+          pageNumber: chunk.pageNumber,
+          text: chunk.text,
+          charStart: chunk.charStart,
+          charEnd: chunk.charEnd,
+        })),
+      })),
+    },
+  });
+}
+
 export async function claimOutline(
-  teacherId: string,
+  userId: string,
   planId: string,
   retry: boolean,
 ): Promise<{ state: "claimed" | "pending" | "ready" | "missing" } | { state: "blocked"; error: string }> {
-  const plan = await getPlan(teacherId, planId);
-  if (!plan) return { state: "missing" };
-  if (plan.status === "outline" || plan.status === "generating" || plan.status === "ready") return { state: "ready" };
-  if (plan.status === "error" && !retry) {
-    return { state: "blocked", error: plan.error || "The outline didn't draft. Try again." };
-  }
-  const rows = await sql<{ id: string }>(
-    `update plans
-     set status = 'outlining', error = null, updated_at = now()
-     where id = $1 and teacher_id = $2
-       and (
-         status = 'draft'
-         or (status = 'error' and $3::boolean)
-         or (status = 'outlining' and updated_at < now() - interval '2 minutes')
-       )
-     returning id`,
-    [planId, teacherId, retry],
-  );
-  if (rows.length > 0) return { state: "claimed" };
-  const again = await getPlan(teacherId, planId);
-  if (!again) return { state: "missing" };
-  if (again.status === "outline" || again.status === "ready" || again.status === "generating") return { state: "ready" };
-  if (again.status === "error") return { state: "blocked", error: again.error || "The outline didn't draft. Try again." };
-  return { state: "pending" };
+  const supabase = await userClient(userId);
+  return call(supabase, "claim_outline", { p_plan_id: planId, p_retry: retry });
 }
 
 export async function storeGeneratedOutline(
-  teacherId: string,
+  userId: string,
   planId: string,
   outline: { title: string; days: { title: string; objectives: string; points: { text: string }[] }[] },
 ): Promise<void> {
-  await withTransaction(async (query) => {
-    await writeOutlineRows(query, teacherId, planId, {
+  const supabase = await userClient(userId);
+  await call(supabase, "store_outline", {
+    p_plan_id: planId,
+    p_outline: outlinePayload({
       title: outline.title,
       days: outline.days.map((day) => ({
         title: day.title,
         objectives: day.objectives,
         points: day.points.map((point) => point.text),
       })),
-    });
-    const updated = await query<{ id: string }>(
-      `update plans
-       set title = case when title = '' then $1 else title end,
-           status = 'outline',
-           error = null,
-           updated_at = now()
-       where id = $2 and teacher_id = $3 and status = 'outlining'
-       returning id`,
-      [outline.title, planId, teacherId],
-    );
-    if (updated.length === 0) throw new UserError("The outline was already saved. Refresh the page.");
+    }),
   });
 }
 
-export async function saveOutline(teacherId: string, planId: string, input: OutlineInput, approve: boolean): Promise<void> {
-  await withTransaction(async (query) => {
-    const rows = await query<{ status: string }>(
-      "select status from plans where id = $1 and teacher_id = $2 for update",
-      [planId, teacherId],
-    );
-    const status = rows[0]?.status;
-    if (!status) throw new UserError("That plan was not found.");
-    if (status !== "outline") throw new UserError("This outline is already locked in.");
-    await writeOutlineRows(query, teacherId, planId, input);
-    await query(
-      `update plans set title = $1, status = $2, error = null, updated_at = now() where id = $3 and teacher_id = $4`,
-      [input.title, approve ? "generating" : "outline", planId, teacherId],
-    );
-  });
+export async function saveOutline(userId: string, planId: string, input: OutlineInput, approve: boolean): Promise<void> {
+  const supabase = await userClient(userId);
+  await call(supabase, "save_outline", { p_plan_id: planId, p_outline: outlinePayload(input), p_approve: approve });
 }
 
-async function writeOutlineRows(query: QueryFn, teacherId: string, planId: string, input: OutlineInput): Promise<void> {
-  await query("delete from outline_points where plan_id = $1 and teacher_id = $2", [planId, teacherId]);
-  await query("delete from outline_days where plan_id = $1 and teacher_id = $2", [planId, teacherId]);
-  for (let dayIndex = 0; dayIndex < input.days.length; dayIndex += 1) {
-    const day = input.days[dayIndex]!;
-    const dayId = randomUUID();
-    await query(
-      `insert into outline_days (id, plan_id, teacher_id, day_index, title, objectives, position)
-       values ($1, $2, $3, $4, $5, $6, $7)`,
-      [dayId, planId, teacherId, dayIndex + 1, day.title, day.objectives, dayIndex],
-    );
-    for (let pointIndex = 0; pointIndex < day.points.length; pointIndex += 1) {
-      await query(
-        `insert into outline_points (id, day_id, plan_id, teacher_id, text, position)
-         values ($1, $2, $3, $4, $5, $6)`,
-        [randomUUID(), dayId, planId, teacherId, day.points[pointIndex], pointIndex],
-      );
-    }
-  }
-}
-
-export async function setPlanError(teacherId: string, planId: string, message: string, fromStatus: string): Promise<void> {
-  await sql(
-    `update plans set status = 'error', error = $3, updated_at = now()
-     where id = $1 and teacher_id = $2 and status = $4`,
-    [planId, teacherId, message.slice(0, 280), fromStatus],
-  );
+export async function setPlanError(userId: string, planId: string, message: string, fromStatus: string): Promise<void> {
+  const supabase = await userClient(userId);
+  await call(supabase, "set_plan_error", { p_plan_id: planId, p_message: message.slice(0, 280), p_from_status: fromStatus });
 }
 
 export async function claimDay(
-  teacherId: string,
+  userId: string,
   planId: string,
   dayIndex: number,
   retry: boolean,
 ): Promise<{ state: "claimed" | "pending" | "ready" } | { state: "blocked"; error: string }> {
-  const existing = await getDeck(teacherId, planId, dayIndex);
-  if (existing && existing.slides.length > 0) return { state: "ready" };
-  const inserted = await sql<{ plan_id: string }>(
-    `insert into generation_jobs (plan_id, day_index, teacher_id, status, updated_at)
-     values ($1, $2, $3, 'running', now())
-     on conflict (plan_id, day_index) do nothing
-     returning plan_id`,
-    [planId, dayIndex, teacherId],
-  );
-  if (inserted.length > 0) return { state: "claimed" };
-  const jobs = await sql<{ status: string; error: string | null; updated_at: string | Date }>(
-    "select status, error, updated_at from generation_jobs where plan_id = $1 and day_index = $2 and teacher_id = $3",
-    [planId, dayIndex, teacherId],
-  );
-  const job = jobs[0];
-  if (!job) return { state: "pending" };
-  const age = Date.now() - new Date(job.updated_at).getTime();
-  if (job.status === "running" && age < 3 * 60 * 1000) return { state: "pending" };
-  if (job.status === "error" && !retry) return { state: "blocked", error: job.error || "That day didn't write. Try again." };
-  const took = await sql<{ plan_id: string }>(
-    `update generation_jobs
-     set status = 'running', error = null, updated_at = now()
-     where plan_id = $1 and day_index = $2 and teacher_id = $3
-       and (
-         (status = 'running' and updated_at < now() - interval '3 minutes')
-         or (status = 'error' and $4::boolean)
-         or status = 'done'
-       )
-     returning plan_id`,
-    [planId, dayIndex, teacherId, retry || job.status === "done"],
-  );
-  if (took.length === 0) return { state: "pending" };
-  await sql(
-    `delete from decks
-     where plan_id = $1 and day_index = $2 and teacher_id = $3
-       and not exists (select 1 from slides where slides.deck_id = decks.id)`,
-    [planId, dayIndex, teacherId],
-  );
-  const deck = await getDeck(teacherId, planId, dayIndex);
-  if (deck && deck.slides.length > 0) return { state: "ready" };
-  return { state: "claimed" };
+  const supabase = await userClient(userId);
+  const result = await call<{ state: string; error?: string }>(supabase, "claim_day", {
+    p_plan_id: planId,
+    p_day: dayIndex,
+    p_retry: retry,
+  });
+  if (result.state === "missing") return { state: "blocked", error: "That plan was not found." };
+  return result as { state: "claimed" | "pending" | "ready" } | { state: "blocked"; error: string };
 }
 
 export async function insertDeck(
-  teacherId: string,
+  userId: string,
   planId: string,
   dayIndex: number,
   title: string,
   slides: { title: string; bullets: string[]; notes: string; citations: { target: "title" | "bullet"; targetIndex: number; chunkId: string; claim: string }[] }[],
 ): Promise<boolean> {
-  return withTransaction(async (query) => {
-    const deckId = randomUUID();
-    const inserted = await query<{ id: string }>(
-      `insert into decks (id, plan_id, teacher_id, day_index, title)
-       values ($1, $2, $3, $4, $5)
-       on conflict (plan_id, day_index) do nothing
-       returning id`,
-      [deckId, planId, teacherId, dayIndex, title],
-    );
-    if (inserted.length === 0) return false;
-    for (let position = 0; position < slides.length; position += 1) {
-      const slide = slides[position]!;
-      const slideId = randomUUID();
-      await query(
-        `insert into slides (id, deck_id, plan_id, teacher_id, position, title, bullets, speaker_notes)
-         values ($1, $2, $3, $4, $5, $6, $7::jsonb, $8)`,
-        [slideId, deckId, planId, teacherId, position, slide.title, JSON.stringify(slide.bullets), slide.notes],
-      );
-      for (const citation of slide.citations) {
-        await query(
-          `insert into citations (id, slide_id, chunk_id, plan_id, teacher_id, target, target_index, claim)
-           values ($1, $2, $3, $4, $5, $6, $7, $8)`,
-          [randomUUID(), slideId, citation.chunkId, planId, teacherId, citation.target, citation.targetIndex, citation.claim],
-        );
-      }
-    }
-    return true;
+  const supabase = await userClient(userId);
+  return call<boolean>(supabase, "insert_deck", { p_plan_id: planId, p_day: dayIndex, p_title: title, p_slides: slides });
+}
+
+export async function finishDay(userId: string, planId: string, dayIndex: number): Promise<void> {
+  const supabase = await userClient(userId);
+  await call(supabase, "finish_day", { p_plan_id: planId, p_day: dayIndex });
+}
+
+export async function failDay(userId: string, planId: string, dayIndex: number, message: string): Promise<void> {
+  const supabase = await userClient(userId);
+  await call(supabase, "fail_day", { p_plan_id: planId, p_day: dayIndex, p_message: message.slice(0, 280) });
+}
+
+export async function markReadyIfComplete(userId: string, planId: string): Promise<boolean> {
+  const supabase = await userClient(userId);
+  return call<boolean>(supabase, "mark_ready", { p_plan_id: planId });
+}
+
+export async function updateSlide(userId: string, planId: string, slideId: string, input: SlideInput): Promise<void> {
+  const supabase = await userClient(userId);
+  await call(supabase, "save_slide", {
+    p_plan_id: planId,
+    p_slide_id: slideId,
+    p_title: input.title,
+    p_bullets: input.bullets,
+    p_notes: input.notes,
+    p_citations: input.citations,
   });
 }
 
-export async function finishDay(teacherId: string, planId: string, dayIndex: number): Promise<void> {
-  await sql(
-    `update generation_jobs set status = 'done', error = null, updated_at = now()
-     where plan_id = $1 and day_index = $2 and teacher_id = $3`,
-    [planId, dayIndex, teacherId],
-  );
-  await markReadyIfComplete(teacherId, planId);
+export async function deletePlan(userId: string, planId: string): Promise<boolean> {
+  const supabase = await userClient(userId);
+  const { data, error } = await supabase.from("plans").delete().eq("id", planId).select("id");
+  if (error) throw new UserError("That plan couldn't be removed.");
+  return Array.isArray(data) && data.length > 0;
 }
 
-export async function failDay(teacherId: string, planId: string, dayIndex: number, message: string): Promise<void> {
-  const text = message.slice(0, 280);
-  await sql(
-    `update generation_jobs set status = 'error', error = $4, updated_at = now()
-     where plan_id = $1 and day_index = $2 and teacher_id = $3`,
-    [planId, dayIndex, teacherId, text],
-  );
-  await sql(
-    `update plans set status = 'error', error = $3, updated_at = now()
-     where id = $1 and teacher_id = $2 and status = 'generating'`,
-    [planId, teacherId, text],
+export async function usageTotals(userId: string): Promise<{ calls: number; inputTokens: number; outputTokens: number; cost: number }> {
+  const supabase = await userClient(userId);
+  const rows = await supabase
+    .from("ai_usage")
+    .select("input_tokens, output_tokens, estimated_cost_usd")
+    .then(unwrapList<{ input_tokens: number | string; output_tokens: number | string; estimated_cost_usd: number | string }>);
+  return rows.reduce(
+    (total, row) => ({
+      calls: total.calls + 1,
+      inputTokens: total.inputTokens + asNumber(row.input_tokens),
+      outputTokens: total.outputTokens + asNumber(row.output_tokens),
+      cost: total.cost + asNumber(row.estimated_cost_usd),
+    }),
+    { calls: 0, inputTokens: 0, outputTokens: 0, cost: 0 },
   );
 }
 
-export async function markReadyIfComplete(teacherId: string, planId: string): Promise<boolean> {
-  const rows = await sql<{ id: string }>(
-    `update plans
-     set status = 'ready', error = null, updated_at = now()
-     where id = $1 and teacher_id = $2
-       and status in ('generating', 'error', 'ready')
-       and (
-         select count(*) from decks d
-         where d.plan_id = plans.id and d.teacher_id = plans.teacher_id
-           and exists (select 1 from slides s where s.deck_id = d.id)
-       ) >= day_count
-     returning id`,
-    [planId, teacherId],
-  );
-  return rows.length > 0;
-}
-
-export async function updateSlide(teacherId: string, planId: string, slideId: string, input: SlideInput): Promise<void> {
-  const known = new Set(
-    (await sql<{ id: string }>("select id from source_chunks where plan_id = $1 and teacher_id = $2", [planId, teacherId])).map(
-      (row) => row.id,
-    ),
-  );
-  await withTransaction(async (query) => {
-    const rows = await query<{ id: string }>(
-      "select id from slides where id = $1 and plan_id = $2 and teacher_id = $3 for update",
-      [slideId, planId, teacherId],
-    );
-    if (rows.length === 0) throw new UserError("That slide was not found.");
-    await query(
-      "update slides set title = $1, bullets = $2::jsonb, speaker_notes = $3 where id = $4 and teacher_id = $5",
-      [input.title, JSON.stringify(input.bullets), input.notes, slideId, teacherId],
-    );
-    await query("delete from citations where slide_id = $1 and teacher_id = $2", [slideId, teacherId]);
-    for (const citation of input.citations) {
-      if (!known.has(citation.chunkId)) continue;
-      await query(
-        `insert into citations (id, slide_id, chunk_id, plan_id, teacher_id, target, target_index, claim)
-         values ($1, $2, $3, $4, $5, $6, $7, $8)`,
-        [randomUUID(), slideId, citation.chunkId, planId, teacherId, citation.target, citation.targetIndex, citation.claim],
-      );
-    }
-  });
-}
-
-export async function deletePlan(teacherId: string, planId: string): Promise<boolean> {
-  const rows = await sql<{ id: string }>("delete from plans where id = $1 and teacher_id = $2 returning id", [planId, teacherId]);
-  return rows.length > 0;
-}
-
-export async function usageTotals(teacherId: string): Promise<{ calls: number; inputTokens: number; outputTokens: number; cost: number }> {
-  const rows = await sql<{ calls: number | string; input_tokens: number | string; output_tokens: number | string; cost: number | string }>(
-    `select count(*) as calls,
-            coalesce(sum(input_tokens), 0) as input_tokens,
-            coalesce(sum(output_tokens), 0) as output_tokens,
-            coalesce(sum(estimated_cost_usd), 0) as cost
-     from ai_usage where teacher_id = $1`,
-    [teacherId],
-  );
-  const row = rows[0];
-  return {
-    calls: asNumber(row?.calls),
-    inputTokens: asNumber(row?.input_tokens),
-    outputTokens: asNumber(row?.output_tokens),
-    cost: asNumber(row?.cost),
-  };
-}
-
-export async function usageRecent(teacherId: string): Promise<
+export async function usageRecent(userId: string): Promise<
   { operation: string; model: string; inputTokens: number; outputTokens: number; cost: number; createdAt: string }[]
 > {
-  const rows = await sql<{
-    operation: string;
-    model: string;
-    input_tokens: number | string;
-    output_tokens: number | string;
-    estimated_cost_usd: number | string;
-    created_at: string | Date;
-  }>(
-    `select operation, model, input_tokens, output_tokens, estimated_cost_usd, created_at
-     from ai_usage where teacher_id = $1
-     order by created_at desc
-     limit 20`,
-    [teacherId],
-  );
-  return rows.map((row) => ({
+  const supabase = await userClient(userId);
+  const { data, error } = await supabase
+    .from("ai_usage")
+    .select("operation, model, input_tokens, output_tokens, estimated_cost_usd, created_at")
+    .order("created_at", { ascending: false })
+    .limit(20);
+  if (error) throw new UserError("Couldn't load usage.");
+  return (
+    (data ?? []) as {
+      operation: string;
+      model: string;
+      input_tokens: number | string;
+      output_tokens: number | string;
+      estimated_cost_usd: number | string;
+      created_at: string;
+    }[]
+  ).map((row) => ({
     operation: row.operation,
     model: row.model,
     inputTokens: asNumber(row.input_tokens),
@@ -577,32 +544,35 @@ export async function usageRecent(teacherId: string): Promise<
   }));
 }
 
-export async function usageSince(teacherId: string, sinceIso: string): Promise<{ calls: number; cost: number }> {
-  const rows = await sql<{ calls: number | string; cost: number | string }>(
-    `select count(*) as calls, coalesce(sum(estimated_cost_usd), 0) as cost
-     from ai_usage where teacher_id = $1 and created_at > $2`,
-    [teacherId, sinceIso],
-  );
-  return { calls: asNumber(rows[0]?.calls), cost: asNumber(rows[0]?.cost) };
+export async function usageSince(userId: string, sinceIso: string): Promise<{ calls: number; cost: number }> {
+  const supabase = await userClient(userId);
+  const rows = await supabase
+    .from("ai_usage")
+    .select("estimated_cost_usd")
+    .gt("created_at", sinceIso)
+    .then(unwrapList<{ estimated_cost_usd: number | string }>);
+  return { calls: rows.length, cost: rows.reduce((sum, row) => sum + asNumber(row.estimated_cost_usd), 0) };
 }
 
-export async function logUsage(teacherId: string, planId: string, event: UsageEvent): Promise<void> {
+export async function logUsage(userId: string, planId: string, event: UsageEvent): Promise<void> {
   try {
-    await sql(
-      `insert into ai_usage (id, teacher_id, plan_id, operation, model, input_tokens, output_tokens, estimated_cost_usd)
-       values ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      [
-        randomUUID(),
-        teacherId,
-        planId,
-        event.operation,
-        event.model,
-        event.inputTokens,
-        event.outputTokens,
-        event.estimatedCostUsd.toFixed(6),
-      ],
-    );
+    const supabase = await userClient(userId);
+    const { error } = await supabase.from("ai_usage").insert({
+      user_id: userId,
+      plan_id: planId,
+      operation: event.operation,
+      model: event.model,
+      input_tokens: event.inputTokens,
+      output_tokens: event.outputTokens,
+      estimated_cost_usd: event.estimatedCostUsd.toFixed(6),
+    });
+    if (error) console.error("usage log failed", error.message.slice(0, 160));
   } catch (error) {
     console.error("usage log failed", error instanceof Error ? error.message.slice(0, 160) : "error");
   }
+}
+
+async function unwrapList<T>(result: { data: T[] | null; error: { message: string } | null }): Promise<T[]> {
+  if (result.error) throw new UserError("Couldn't load that.");
+  return result.data ?? [];
 }
