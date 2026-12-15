@@ -71,6 +71,7 @@ export default async function PlanPage({ params }: { params: Promise<{ planId: s
   const missing = Array.from({ length: plan.dayCount }, (_, index) => index + 1).filter(
     (day) => !decks.some((deck) => deck.dayIndex === day),
   );
+  const blankWeek = sources.length === 0 && decks.length === 0;
   return (
     <>
       {ai.mode === "sample" ? <SampleBanner model={ai.model} /> : null}
@@ -79,7 +80,9 @@ export default async function PlanPage({ params }: { params: Promise<{ planId: s
           <p className="fine">{statusLabel(status)}</p>
           <h1>{title}</h1>
           <p className="lede">
-            {plan.dayCount} linked {plan.dayCount === 1 ? "deck" : "decks"}. Open a day, then use previous and next to move through the plan.
+            {blankWeek
+              ? `${plan.dayCount} blank ${plan.dayCount === 1 ? "day" : "days"}.`
+              : `${plan.dayCount} linked ${plan.dayCount === 1 ? "deck" : "decks"}. Open a day, then use previous and next to move through the plan.`}
           </p>
         </div>
         <DeletePlanButton planId={planId} label="Remove plan" />
@@ -90,7 +93,7 @@ export default async function PlanPage({ params }: { params: Promise<{ planId: s
           {plan.error}
         </p>
       ) : null}
-      <ContinueDecks planId={planId} missing={missing} dayCount={plan.dayCount} />
+      {sources.length > 0 ? <ContinueDecks planId={planId} missing={missing} dayCount={plan.dayCount} /> : null}
       <div className="day-grid">
         {Array.from({ length: plan.dayCount }, (_, index) => {
           const day = index + 1;
@@ -101,7 +104,7 @@ export default async function PlanPage({ params }: { params: Promise<{ planId: s
               <article key={day} className="panel">
                 <p className="fine">Day {day}</p>
                 <h2>{outlineDay?.title || `Day ${day}`}</h2>
-                <p>This deck is still waiting to be written.</p>
+                {sources.length > 0 ? <p>This deck is still waiting to be written.</p> : null}
               </article>
             );
           }
@@ -114,7 +117,7 @@ export default async function PlanPage({ params }: { params: Promise<{ planId: s
           );
         })}
       </div>
-      <section className="source-list">
+      {sources.length > 0 ? <section className="source-list">
         <h2>Sources</h2>
         {sources.map((source) => {
           const href = httpsHref(source.url);
@@ -132,7 +135,7 @@ export default async function PlanPage({ params }: { params: Promise<{ planId: s
             </article>
           );
         })}
-      </section>
+      </section> : null}
     </>
   );
 }

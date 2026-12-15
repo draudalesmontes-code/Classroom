@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { createPlan, trySampleLesson } from "@/app/actions";
+import { buildBlank, createPlan, trySampleLesson } from "@/app/actions";
 import { GenerationStages } from "@/components/generation-stages";
 import { pendingStages } from "@/lib/home";
 
@@ -20,7 +20,7 @@ export function BuildBox({
   const [mode, setMode] = useState<"deck" | "week">("deck");
   const [days, setDays] = useState(5);
   const [fileNames, setFileNames] = useState<string[]>([]);
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState<"ai" | "blank" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const dayCount = mode === "deck" ? 1 : days;
 
@@ -40,18 +40,19 @@ export function BuildBox({
         className="stack"
         onSubmit={async (event) => {
           event.preventDefault();
-          setPending(true);
+          setPending("ai");
           setError(null);
           const result = await createPlan(new FormData(event.currentTarget));
           if (!result.ok) {
             setError(result.error);
-            setPending(false);
+            setPending(null);
             return;
           }
           router.push(`/plans/${result.planId}`);
         }}
       >
         <input type="hidden" name="days" value={dayCount} />
+        <input type="hidden" name="kind" value={mode} />
         <label className="build-label" htmlFor="teaching">
           What are you teaching?
         </label>
@@ -118,11 +119,31 @@ export function BuildBox({
               ))}
             </select>
           </label>
-          <button className="button" type="submit" disabled={pending}>
-            {pending ? "Reading sources…" : mode === "week" ? "Build my week" : "Build my deck"}
+          <button className="button" type="submit" disabled={pending !== null}>
+            {pending === "ai" ? "Reading sources…" : mode === "week" ? "Build my week" : "Build my deck"}
+          </button>
+          <button
+            className="button secondary"
+            type="button"
+            disabled={pending !== null}
+            onClick={async (event) => {
+              const form = event.currentTarget.form;
+              if (!form) return;
+              setPending("blank");
+              setError(null);
+              const result = await buildBlank(new FormData(form));
+              if (!result.ok) {
+                setError(result.error);
+                setPending(null);
+                return;
+              }
+              router.push(result.href);
+            }}
+          >
+            {pending === "blank" ? "Creating…" : "Build it myself"}
           </button>
           {firstVisit ? (
-            <button className="button secondary" type="submit" form="sample-lesson" disabled={pending}>
+            <button className="button secondary" type="submit" form="sample-lesson" disabled={pending !== null}>
               Try a sample lesson
             </button>
           ) : null}
@@ -132,7 +153,7 @@ export function BuildBox({
             {error}
           </p>
         ) : null}
-        {pending ? <GenerationStages stages={pendingStages(dayCount)} /> : null}
+        {pending === "ai" ? <GenerationStages stages={pendingStages(dayCount)} /> : null}
       </form>
       {firstVisit ? (
         <form id="sample-lesson" action={trySampleLesson} />

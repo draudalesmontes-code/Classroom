@@ -85,6 +85,7 @@ const SAFE_RPC = [
   "That slide was not found.",
   "That file path is not yours.",
   "Sign in to use Homeroom.",
+  "Choose between 1 and 5 days.",
 ];
 
 async function userClient(userId: string): Promise<SupabaseClient> {
@@ -627,6 +628,11 @@ export async function noteStage(
   } catch (error) {
     console.error("stage", error instanceof Error ? error.message.slice(0, 160) : "error");
   }
+}
+
+export async function createBlankPlan(userId: string, title: string, dayCount: number, kind: "deck" | "week"): Promise<string> {
+  const supabase = await userClient(userId);
+  return call<string>(supabase, "create_blank_plan", { p_title: title, p_days: dayCount, p_kind: kind });
 }
 
 export async function logUsage(userId: string, planId: string, event: UsageEvent): Promise<void> {

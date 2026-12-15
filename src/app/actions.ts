@@ -3,11 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { approveOutline, persistOutline, startOutline, writeDay } from "@/lib/generate";
-import { createSection, deletePlan, getPlan, listSections, noteStage, setPlanSection, updateSlide } from "@/lib/data";
+import { blankDayCount, blankDestination, blankPlanTitle } from "@/lib/blank";
+import { countPlans, createBlankPlan, createSection, deletePlan, getPlan, listSections, noteStage, setPlanSection, updateSlide } from "@/lib/data";
 import { publicError, UserError } from "@/lib/errors";
 import { normalizeSlide, type OutlineInput, type SlideInput } from "@/lib/forms";
 import { parseTeachingField } from "@/lib/home";
 import { isUuid } from "@/lib/ids";
+import { LIMITS } from "@/lib/limits";
 import { ingestPlan } from "@/lib/sources/ingest";
 import { SAMPLE_LESSON_TEXT, SAMPLE_LESSON_TITLE } from "@/lib/sources/sample-lesson";
 import { sessionMessage, teacherContext } from "@/lib/teacher";
@@ -67,6 +69,36 @@ export async function trySampleLesson(): Promise<void> {
     redirect(`/?notice=${encodeURIComponent(publicError(error))}`);
   }
   redirect(`/plans/${planId}`);
+}
+
+export async function buildBlank(formData: FormData): Promise<ActionResult<{ planId: string; href: string }>> {
+  const session = await teacherContext();
+  if (!session.ok) return { ok: false, error: sessionMessage() };
+  const kind = formData.get("kind") === "week" ? "week" : "deck";
+  const dayCount = kind === "deck" ? 1 : blankDayCount(formData.get("days"));
+  if (!dayCount) return { ok: false, error: "Choose between 1 and 5 days." };
+  try {
+    const sectionId = String(formData.get("sectionId") ?? "").trim();
+    if (sectionId) {
+      if (!isUuid(sectionId)) return { ok: false, error: "That section was not found." };
+      const sections = await listSections(session.teacher.id);
+      if (!sections.some((section) => section.id === sectionId)) return { ok: false, error: "That section was not found." };
+    }
+    if ((await countPlans(session.teacher.id)) >= LIMITS.maxPlans) {
+      return { ok: false, error: "This shelf already has 40 plans. Remove one from the home screen before adding another." };
+    }
+    const planId = await createBlankPlan(
+      session.teacher.id,
+      blankPlanTitle(kind, String(formData.get("teaching") ?? "")),
+      dayCount,
+      kind,
+    );
+    if (sectionId) await setPlanSection(session.teacher.id, planId, sectionId);
+    revalidatePath("/");
+    return { ok: true, planId, href: blankDestination(planId, kind) };
+  } catch (error) {
+    return { ok: false, error: publicError(error) };
+  }
 }
 
 function isNextRedirect(error: unknown): boolean {
