@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { supabaseEnv } from "./env";
 
 function isPublic(pathname: string): boolean {
-  return pathname === "/login" || pathname.startsWith("/auth/");
+  return pathname === "/demo/editor" || pathname === "/login" || pathname.startsWith("/auth/");
 }
 
 function continueWith(request: NextRequest): NextResponse {

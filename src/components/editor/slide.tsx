@@ -1,0 +1,322 @@
+"use client";
+
+import { useLayoutEffect, useRef, useState } from "react";
+import type { EditorSlide, Selection, SlideElement, ImagePick } from "@/lib/editor/types";
+import { playback, type AnimationStep } from "@/lib/editor/animations";
+import { Icon } from "../icon";
+import leaf from "./Leaf_Tissue_Structure.webp";
+import cell from "./Chloroplast.webp";
+import overview from "./Simple_photosynthesis_overview.webp";
+
+export function Picture({ pick }: { pick: ImagePick }) {
+  const local = pick.url.startsWith("https://commons.wikimedia.org/wiki/Special:FilePath/")
+    ? new Map([
+        ["Leaf_Tissue_Structure.svg", leaf],
+        ["Chloroplast.svg", cell],
+        ["Simple_photosynthesis_overview.svg", overview],
+      ]).get(pick.url.split("/").pop()!)
+    : undefined;
+  return <img src={local?.src || pick.url} alt={pick.alt} referrerPolicy="no-referrer" />;
+}
+
+type Controls = {
+  selection: Selection;
+  select: (selection: Selection) => void;
+  edit: (id: string, text: string) => void;
+  cite: (number: number) => void;
+  sources: string[];
+  target?: string[];
+  floating?: string;
+  regenerate: () => void;
+};
+type Play = { steps: AnimationStep[]; group: number; auto?: boolean };
+
+function frames({ effect, direction: d }: AnimationStep): Keyframe[] {
+  const edge = d || "left";
+  switch (effect) {
+    case "appear":
+      return [{ opacity: 1 }, { opacity: 1 }];
+    case "fade":
+      return [{ opacity: 0 }, { opacity: 1 }];
+    case "spin":
+      return [
+        { transform: "rotate(" + (d === "counterclockwise" ? 360 : -360) + "deg)" },
+        { transform: "rotate(0)" },
+      ];
+    case "zoom":
+      return [{ transform: "scale(.1)" }, { transform: "scale(1)" }];
+    case "fly_in":
+      return [
+        {
+          transform:
+            "translate(" +
+            (edge === "left" ? "-100%,0" : edge === "right" ? "100%,0" : edge === "top" ? "0,-100%" : "0,100%") +
+            ")",
+        },
+        { transform: "translate(0)" },
+      ];
+    case "wipe":
+      return [
+        {
+          clipPath:
+            "inset(" +
+            (edge === "left"
+              ? "0 100% 0 0"
+              : edge === "right"
+                ? "0 0 0 100%"
+                : edge === "top"
+                  ? "0 0 100% 0"
+                  : "100% 0 0 0") +
+            ")",
+        },
+        { clipPath: "inset(0)" },
+      ];
+  }
+}
+
+function Box({
+  element: e,
+  slide,
+  controls: c,
+  play,
+}: {
+  element: SlideElement;
+  slide: EditorSlide;
+  controls?: Controls;
+  play?: Play;
+}) {
+  const [editing, setEditing] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const sel = c?.selection;
+  const range = sel?.kind === "text" && sel.elementId === e.id ? sel : null;
+  const ids = sel?.kind === "elements" ? sel.elementIds : [];
+  const chosen = !!range || ids.includes(e.id);
+  const image = e.kind === "image";
+  const label = e.kind === "bullet" ? "Bullet " + e.position : e.kind === "title" ? "Slide title" : e.kind;
+  const steps = play && playback(play.steps, play.auto).filter((s) => s.elementId === e.id);
+  const hidden = steps?.length && steps[0].group > play!.group;
+  useLayoutEffect(() => {
+    const box = ref.current!.parentElement!;
+    if (!play) return;
+    const animations: Animation[] = [];
+    for (const step of playback(play.steps, play.auto)) {
+      if (step.elementId !== e.id || step.group !== play.group) continue;
+      if (!animations.length && step.delay > 0) {
+        animations.push(box.animate([{ opacity: 0 }, { opacity: 0 }], { duration: step.delay }));
+      }
+      animations.push(
+        box.animate(frames(step), { duration: step.durationMs, delay: step.delay, easing: "ease-out" }),
+      );
+    }
+    return () => animations.forEach((a) => a.cancel());
+  }, [play?.group, play?.steps, play?.auto, e.id]);
+  useLayoutEffect(() => {
+    if (!editing) return;
+    const node = ref.current!;
+    node.innerText = e.text;
+    node.focus();
+    window.getSelection()?.selectAllChildren(node);
+  }, [editing, e.text]);
+  function select(shift = false) {
+    if (!c) return;
+    const next =
+      shift && !image && !slide.elements.some((item) => item.kind === "image" && ids.includes(item.id))
+        ? ids.includes(e.id)
+          ? ids.filter((i) => i !== e.id)
+          : [...ids, e.id]
+        : [e.id];
+    c.select(next.length ? { kind: "elements", slideId: slide.id, elementIds: next } : { kind: "none" });
+  }
+  function highlight() {
+    const selection = window.getSelection();
+    if (!c || !selection || selection.isCollapsed || !selection.rangeCount) return false;
+    const r = selection.getRangeAt(0);
+    if (!ref.current?.contains(r.commonAncestorContainer)) return false;
+    const before = r.cloneRange();
+    before.selectNodeContents(ref.current);
+    before.setEnd(r.startContainer, r.startOffset);
+    const start = before.toString().length,
+      end = start + r.toString().length;
+    if (end > e.text.length) return false;
+    selection.removeAllRanges();
+    c.select({ kind: "text", slideId: slide.id, elementId: e.id, start, end });
+    return true;
+  }
+  const markers = slide.citations.filter(
+    (x) => x.target === e.kind && x.targetIndex === (e.kind === "bullet" ? e.position - 1 : 0),
+  );
+  function cite(n: number, key: number) {
+    return c ? (
+      <button
+        className="citation"
+        key={key}
+        onClick={(event) => {
+          event.stopPropagation();
+          c.cite(n);
+        }}
+      >
+        [{n}]
+      </button>
+    ) : (
+      <sup key={key}>[{n}]</sup>
+    );
+  }
+  const targeted = c?.target?.includes(e.id);
+  return (
+    <div
+      className={
+        "element " +
+        e.kind +
+        (chosen && !c?.target ? " chosen" : "") +
+        (c?.target && !targeted ? " dim" : "") +
+        (targeted && c!.target!.length < slide.elements.length ? " changing" : "")
+      }
+      style={{ visibility: hidden ? "hidden" : undefined }}
+    >
+      <div
+        key={editing ? "edit" : "read"}
+        ref={ref}
+        className="box"
+        tabIndex={c ? 0 : undefined}
+        role={c ? (image ? "button" : "textbox") : undefined}
+        aria-label={c ? label : undefined}
+        contentEditable={editing ? "plaintext-only" : false}
+        suppressContentEditableWarning
+        onMouseDown={(ev) => {
+          if (ev.shiftKey && !editing) ev.preventDefault();
+        }}
+        onClick={(ev) => {
+          if (!c) return;
+          ev.stopPropagation();
+          if (editing) return;
+
+          if (!image && !ev.shiftKey && highlight()) return;
+          if (!image && !ev.shiftKey && (chosen || ev.detail >= 2)) setEditing(true);
+          select(ev.shiftKey);
+        }}
+        onKeyDown={(ev) => {
+          if (!c) return;
+          if (editing) {
+            if (ev.key === "Escape") ev.currentTarget.blur();
+            return;
+          }
+          if (ev.key === "Enter") {
+            select();
+            if (!image) setEditing(true);
+          }
+        }}
+        onBlur={(ev) => {
+          if (editing) {
+            c?.edit(e.id, ev.currentTarget.innerText);
+            setEditing(false);
+          }
+        }}
+        onMouseUp={() => {
+          if (editing && highlight()) ref.current?.blur();
+        }}
+      >
+        {editing ? null : image && slide.image ? (
+          <>
+            <Picture pick={slide.image} />
+            <small>{slide.image.sourceLine}</small>
+          </>
+        ) : range ? (
+          <>
+            {e.text.slice(0, range.start)}
+            <mark>{e.text.slice(range.start, range.end)}</mark>
+            {e.text.slice(range.end)}
+          </>
+        ) : (
+          <>
+            {e.text
+              .split(/(\[\d+\])/)
+              .map((part, i) =>
+                i % 2
+                  ? cite(
+                      c && markers.length === 1
+                        ? c.sources.indexOf(markers[0].chunkId) + 1
+                        : Number(part.slice(1, -1)),
+                      i,
+                    )
+                  : part,
+              )}
+            {c && !/\[\d+\]/.test(e.text) && markers.map((m, i) => cite(c.sources.indexOf(m.chunkId) + 1, -i - 1))}
+            {!e.text && c && <span className="placeholder">Click to add {e.kind}</span>}
+          </>
+        )}
+      </div>
+      {chosen && !editing && c?.floating && (range || ids.at(-1) === e.id) && (
+        <button
+          className="primary floating"
+          onClick={(ev) => {
+            ev.stopPropagation();
+            c.regenerate();
+          }}
+        >
+          <Icon name="stars" size={15} />
+          {c.floating}
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function Slide({ slide, controls, play }: { slide: EditorSlide; controls?: Controls; play?: Play }) {
+  const whole = controls?.target?.length === slide.elements.length;
+  const sheet = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const node = sheet.current!;
+    const content = node.querySelector<HTMLElement>(".columns")!;
+    function fit() {
+      const lines = content.querySelector<HTMLElement>(".lines")!;
+      const title = node.querySelector<HTMLElement>(".title");
+      lines.style.removeProperty("zoom");
+      if (title) title.style.removeProperty("zoom");
+      const bottom = node.getBoundingClientRect().bottom - node.clientWidth * 0.03;
+      for (let scale = 0.95; scale > 0.15 && content.getBoundingClientRect().bottom > bottom; scale -= 0.05) {
+        lines.style.zoom = String(scale);
+        if (title) title.style.zoom = String(scale);
+      }
+    }
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [slide, controls?.target?.length, controls?.selection.kind]);
+
+  const box = (e: SlideElement) => <Box key={e.id} element={e} slide={slide} controls={controls} play={play} />;
+  const body = slide.elements.filter((e) => e.kind === "body" || e.kind === "bullet");
+  return (
+    <div className="slide-size">
+      <div
+        ref={sheet}
+        className={"sheet" + (controls ? " editable" : "") + (whole ? " changing" : "") + (play ? " playing" : "")}
+        onClick={() => controls?.select({ kind: "none" })}
+      >
+        {slide.elements.filter((e) => e.kind === "title").map(box)}
+        <div className={"columns" + (slide.image ? " illustrated" : "")}>
+          <div
+            className="lines"
+            style={{
+              fontSize:
+                Math.min(
+                  2.85,
+                  Math.sqrt(
+                    (slide.image ? 2100 : 4300) /
+                      Math.max(
+                        1,
+                        body.reduce((n, e) => n + e.text.length, 0),
+                      ),
+                  ),
+                ) + "cqw",
+            }}
+          >
+            {body.map(box)}
+          </div>
+          {slide.elements.filter((e) => e.kind === "image").map(box)}
+        </div>
+      </div>
+      {!!controls?.target?.length && <span className="badge">Will change</span>}
+    </div>
+  );
+}

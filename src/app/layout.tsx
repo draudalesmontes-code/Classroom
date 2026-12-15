@@ -25,7 +25,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const session = await teacherContext();
   const name = session.ok ? session.teacher.name : "Signed out";
   const path = (await headers()).get("x-homeroom-path") ?? "";
-  const home = path === "/";
+  const home = path === "/" || path === "/demo/editor" || /^\/plans\/[^/]+\/days\/\d+$/.test(path);
   return (
     <html lang="en">
       <body className={nunito.className}>

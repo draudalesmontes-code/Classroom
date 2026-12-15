@@ -1,247 +1,576 @@
 "use client";
+import { useEffect, useRef, useState } from "react";
+import { Icon } from "@/components/icon";
+import { Slide } from "@/components/editor/slide";
+import { Presenter } from "@/components/editor/presenter";
+import { history, push, redo, undo, type History } from "@/lib/editor/history";
+import { applyProposal, chatSelection, type Proposal } from "@/lib/editor/chat";
+import { withImage } from "@/lib/editor/images";
+import { resolveTargets } from "@/lib/editor/targets";
+import { textElements, type EditorDeck, type EditorSlide, type Selection } from "@/lib/editor/types";
+import type { AnimationStep } from "@/lib/editor/animations";
+import { httpsHref } from "@/lib/notes";
+import { LocalStore, SupabaseStore, type EditorStore } from "./store";
+import type { Route } from "./editor-actions";
+import { Panel, type Mode } from "./panel";
+import "./editor.css";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { saveSlide } from "@/app/actions";
-import { SampleBanner } from "@/components/sample-banner";
-import { SlideFrame } from "@/components/slide-frame";
-
-type Citation = {
-  target: "title" | "bullet";
-  targetIndex: number;
-  chunkId: string;
-  claim: string;
-  label: string;
-  href: string | null;
+const none = { kind: "none" } as const;
+type Props = {
+  initial: EditorDeck;
+  route?: Route;
+  left: number;
+  start?: number;
+  seeded?: boolean;
+  state?: string;
+  context: string;
 };
 
-type Slide = {
-  id: string;
-  title: string;
-  bullets: string[];
-  notes: string;
-  citations: Citation[];
-};
-
-export function DeckEditor({
-  planId,
-  planTitle,
-  dayIndex,
-  dayCount,
-  deckTitle,
-  slides,
-  prevHref,
-  nextHref,
-  sample,
-  model,
-}: {
-  planId: string;
-  planTitle: string;
-  dayIndex: number;
-  dayCount: number;
-  deckTitle: string;
-  slides: Slide[];
-  prevHref: string | null;
-  nextHref: string | null;
-  sample: boolean;
-  model: string;
-}) {
-  const router = useRouter();
-  const [index, setIndex] = useState(0);
-  const [drafts, setDrafts] = useState(slides);
-  const [dirty, setDirty] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const slide = drafts[index];
-  if (!slide) return <p>This deck has no slides.</p>;
-
-  function update(patch: Partial<Slide>) {
-    setDirty(true);
-    setMessage(null);
-    setDrafts((current) => current.map((item, itemIndex) => (itemIndex === index ? { ...item, ...patch } : item)));
+export function DeckEditor({ initial, route, left, start = 0, seeded = false, state, context }: Props) {
+  const [store] = useState<EditorStore>(() =>
+    route ? new SupabaseStore(initial) : new LocalStore(initial, seeded),
+  );
+  const [h, setHistory] = useState(() => history(initial));
+  const deck = h.present;
+  const [index, go] = useState(start);
+  const slide = deck.slides[index] || deck.slides[0];
+  const [selection, select] = useState<Selection>(() =>
+    state === "select-text"
+      ? {
+          kind: "text",
+          slideId: slide.id,
+          elementId: "b0",
+          start: 0,
+          end: slide.elements[1].text.split(" ")[0].length,
+        }
+      : none,
+  );
+  const [mode, setMode] = useState<Mode | undefined>(
+    ["regen", "animate", "add-image", "chat"].includes(state || "") ? (state as Mode) : undefined,
+  );
+  const [menu, setMenu] = useState<"add" | "context" | { x: number; y: number }>();
+  const [remaining, setRemaining] = useState(left);
+  const [chatPrompt, setChatPrompt] = useState("");
+  const [present, setPresent] = useState(state === "present");
+  const [hint, setHint] = useState(false);
+  const [highlight, setHighlight] = useState(0);
+  const [preview, setPreview] = useState<AnimationStep[]>();
+  const [inserted, setInserted] = useState(false);
+  const [status, setStatus] = useState("Saved");
+  const queue = useRef(Promise.resolve(true));
+  const active = useRef<HTMLButtonElement>(null);
+  const selected = selection.kind === "slides" ? selection.slideIds : [];
+  const imageSelected =
+    selection.kind === "elements" &&
+    slide.elements.some((e) => e.kind === "image" && selection.elementIds.includes(e.id));
+  const actionSelection = mode === "chat" ? chatSelection(deck, selection, slide, chatPrompt) : selection;
+  const scope = resolveTargets(deck, actionSelection, slide.id);
+  const shown =
+    mode === "chat" && actionSelection !== selection
+      ? (deck.slides.find((s) => s.id === (scope.targets[0]?.slideId ?? scope.skippedLocked[0])) ?? slide)
+      : slide;
+  const target = scope.targets.find((t) => t.slideId === shown.id);
+  const sources = [
+    ...new Map(deck.slides.flatMap((s) => s.citations.map((c) => [c.chunkId, c] as const))).values(),
+  ];
+  const allowanceKey = "homeroom:images:" + new Date().toISOString().slice(0, 7);
+  useEffect(() => {
+    const loaded = store.load();
+    setHistory(history(loaded));
+    go(Math.min(start, loaded.slides.length - 1));
+    try {
+      setHint(!localStorage.getItem("homeroom:hint"));
+      if (!route && !seeded) setRemaining(Number(localStorage.getItem(allowanceKey) ?? left));
+    } catch {}
+  }, [store, seeded, start]);
+  useEffect(() => {
+    active.current?.scrollIntoView({ block: "nearest" });
+  }, [index, deck.slides.length]);
+  function close() {
+    setChatPrompt("");
+    setMode(undefined);
+    setMenu(undefined);
+    setPreview(undefined);
   }
-
-  async function persist(current = slide): Promise<boolean> {
-    if (!current) return false;
-    setBusy(true);
-    setError(null);
-    const result = await saveSlide(planId, current.id, {
-      title: current.title,
-      bullets: current.bullets,
-      notes: current.notes,
-      citations: current.citations.map((citation) => ({
-        target: citation.target,
-        targetIndex: citation.targetIndex,
-        chunkId: citation.chunkId,
-        claim: citation.claim,
-      })),
+  function commit(next: History<EditorDeck>, position = index) {
+    if (next === h) return;
+    setHistory(next);
+    go(Math.min(next.present.slides.length - 1, position));
+    setInserted(false);
+    save(next.present);
+  }
+  function save(snapshot: EditorDeck) {
+    setStatus("Saving…");
+    const saving = queue.current.then(() => store.save(snapshot)).catch(() => false);
+    queue.current = saving;
+    saving.then((ok) => {
+      if (queue.current === saving) setStatus(ok ? "Saved" : "Save failed");
     });
-    setBusy(false);
-    if (!result.ok) {
-      setError(result.error);
-      return false;
-    }
-    setDirty(false);
-    setMessage("Saved");
-    router.refresh();
-    return true;
   }
-
-  async function select(next: number) {
-    if (next === index) return;
-    if (dirty) {
-      const ok = await persist();
-      if (!ok) return;
-    }
-    setIndex(next);
-    setMessage(null);
+  function change(patch: Partial<EditorSlide>) {
+    commit(push(h, { ...deck, slides: deck.slides.map((s) => (s.id === slide.id ? { ...s, ...patch } : s)) }));
   }
-
-  const kicker = `Day ${dayIndex} of ${dayCount}`;
+  function jump(i: number) {
+    go(i);
+    select(none);
+    close();
+    setInserted(false);
+  }
+  function travel(back = true) {
+    close();
+    select(none);
+    commit(back ? undo(h) : redo(h));
+  }
+  function insert(proposal: Proposal) {
+    const p =
+      proposal.kind === "add_slide"
+        ? { ...proposal, slide: { ...proposal.slide, id: crypto.randomUUID() } }
+        : proposal;
+    const position = p.kind === "add_slide" ? p.afterPosition + 1 : (p.targets[0]?.position ?? index);
+    commit(applyProposal(h, p), position);
+    select(none);
+    close();
+    setInserted(mode === "chat" || mode === "generate");
+  }
+  function add(duplicate = false) {
+    insert({
+      kind: "add_slide",
+      afterPosition: index,
+      slide: duplicate
+        ? slide
+        : {
+            id: "",
+            position: index + 1,
+            locked: false,
+            notes: "",
+            elements: textElements("", []),
+            animations: [],
+            citations: [],
+          },
+    });
+  }
+  function check(ids: string[]) {
+    select(ids.length ? { kind: "slides", slideIds: ids } : none);
+    if (ids.length && !ids.includes(slide.id)) go(deck.slides.findIndex((s) => s.id === ids[0]));
+  }
+  function lock() {
+    change({ locked: !slide.locked });
+    close();
+  }
+  function open(next: Mode) {
+    setMenu(undefined);
+    if (selection.kind === "slides" && slide.locked && scope.targets.length && next !== "generate")
+      go(scope.targets[0].position);
+    if (next === "add-image" && selection.kind !== "slides" && !imageSelected) select(none);
+    if (next === "generate" || (imageSelected && next !== "animate" && next !== "add-image")) select(none);
+    setMode(next);
+  }
+  function exit() {
+    setPresent(false);
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+  }
+  useEffect(() => {
+    function key(ev: KeyboardEvent) {
+      if (present) return;
+      if (ev.key === "Escape") {
+        if (mode && document.querySelector(".dialog [aria-busy=true]")) return;
+        close();
+        select(none);
+        return;
+      }
+      if (
+        mode ||
+        ev.target instanceof HTMLInputElement ||
+        ev.target instanceof HTMLTextAreaElement ||
+        (ev.target as HTMLElement)?.isContentEditable
+      )
+        return;
+      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "z") {
+        ev.preventDefault();
+        travel(!ev.shiftKey);
+      }
+      if (ev.key === "Delete" && imageSelected) {
+        change(withImage(slide));
+        select(none);
+      }
+    }
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  });
+  const lockButton = (
+    <button onClick={lock} aria-label={slide.locked ? "Unlock slide" : "Lock slide"}>
+      <Icon name={slide.locked ? "lock" : "unlock"} size={17} />
+      {slide.locked ? "Unlock" : "Lock"}
+    </button>
+  );
+  const exportLabel = (
+    <>
+      <Icon name="download" size={17} />
+      Export PDF
+    </>
+  );
   return (
-    <div>
-      {sample ? <SampleBanner model={model} /> : null}
-      <div className="deck-head">
-        <div>
-          <p className="fine">
-            <Link href={`/plans/${planId}`}>{planTitle}</Link>
-          </p>
-          <h1>{deckTitle}</h1>
-        </div>
-        <div className="actions">
-          {prevHref ? <Link className="button ghost" href={prevHref}>Previous day</Link> : <span className="button ghost" aria-disabled="true">Previous day</span>}
-          {nextHref ? (
-            <Link className="button ghost" href={nextHref} data-testid="next-day">
-              Next day
-            </Link>
+    <div className="editor" onClick={() => setMenu(undefined)}>
+      <div className="workspace" inert={!!mode || present}>
+        <header>
+          <a className="control" href="/" aria-label="Back to home">
+            <Icon name="back" />
+          </a>
+          <div className="heading">
+            <small>Homeroom</small>
+            <div className="row">
+              <input
+                aria-label="Deck title"
+                key={deck.title}
+                defaultValue={deck.title}
+                style={{ width: Math.max(9, deck.title.length * 0.93) + "ch" }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") e.currentTarget.blur();
+                }}
+                onBlur={(ev) => {
+                  const title = ev.target.value.trim() || "Untitled deck";
+                  ev.target.value = title;
+                  if (title !== deck.title) commit(push(h, { ...deck, title }));
+                }}
+              />
+              <a className="control chip" href="/">
+                <Icon name="plus" size={14} />
+                New deck
+              </a>
+            </div>
+          </div>
+          <button
+            className="soft context"
+            onClick={(e) => {
+              e.stopPropagation();
+              setMenu(menu === "context" ? undefined : "context");
+            }}
+          >
+            <Icon name="book" size={16} />
+            Lesson context
+            <Icon name="chevron" size={14} />
+          </button>
+          {menu === "context" && <div className="menu context-info">{context || "No lesson context yet."}</div>}
+          <span className="status" role="status">
+            {status === "Saved" && <Icon name="check" size={16} />}
+            {status}
+            {status === "Save failed" && <button onClick={() => save(deck)}>Retry</button>}
+          </span>
+          <button
+            className="primary"
+            onClick={() => {
+              select(none);
+              setPresent(true);
+              document.documentElement.requestFullscreen?.().catch(() => {});
+            }}
+          >
+            <Icon name="play" size={16} />
+            Present
+          </button>
+          {route ? (
+            <a
+              className="primary control"
+              href={`/plans/${route.planId}/days/${route.day}/print`}
+              onClick={async (ev) => {
+                ev.preventDefault();
+                const url = ev.currentTarget.href;
+                if (await queue.current) location.assign(url);
+              }}
+            >
+              {exportLabel}
+            </a>
           ) : (
-            <span className="button ghost">Next day</span>
+            <button className="primary" onClick={() => window.print()}>
+              {exportLabel}
+            </button>
           )}
+        </header>
+        <div role="toolbar" aria-label="Editing toolbar" className="tools">
+          <button aria-label="Undo" disabled={!h.past.length} onClick={() => travel()}>
+            <Icon name="undo" />
+          </button>
+          <button aria-label="Redo" disabled={!h.future.length} onClick={() => travel(false)}>
+            <Icon name="redo" />
+          </button>
+          <i />
           <button
-            className="button ghost"
-            type="button"
-            onClick={async () => {
-              if (dirty) {
-                const ok = await persist();
-                if (!ok) return;
-              }
-              window.location.assign(`/api/plans/${planId}/days/${dayIndex}/pdf`);
+            onClick={(e) => {
+              e.stopPropagation();
+              setMenu(menu === "add" ? undefined : "add");
             }}
           >
-            Download PDF
+            <Icon name="plus" />
+            Add slide
+            <Icon name="chevron" size={15} />
+          </button>
+          <i />
+          <button className="soft" onClick={() => open("add-image")}>
+            <Icon name="image" size={17} />
+            {imageSelected ? "Replace image" : "Add image"}
+          </button>
+          <button className="soft" onClick={() => open("animate")}>
+            <Icon name="motion" size={17} />
+            Animate
           </button>
           <button
-            className="button ghost"
-            type="button"
-            onClick={async () => {
-              if (dirty) {
-                const ok = await persist();
-                if (!ok) return;
-              }
-              router.push(`/plans/${planId}/days/${dayIndex}/print`);
-            }}
+            disabled={scope.disabled}
+            className="primary"
+            onClick={() => open(imageSelected ? "add-image" : "regen")}
           >
-            Print to PDF
+            <Icon name="stars" size={17} />
+            {imageSelected ? "Regenerate image" : scope.label}
           </button>
-          <button
-            className="button secondary"
-            type="button"
-            onClick={async () => {
-              if (dirty) {
-                const ok = await persist();
-                if (!ok) return;
-              }
-              router.push(`/plans/${planId}/days/${dayIndex}/preview`);
-            }}
-          >
-            Preview
-          </button>
+          <i />
+          {lockButton}
+          {scope.note && <span>{scope.note}</span>}
         </div>
-      </div>
-      <div className="deck-layout">
-        <div className="rail" aria-label="Slides">
-          {drafts.map((item, itemIndex) => (
-            <button key={item.id} type="button" className={itemIndex === index ? "rail-item on" : "rail-item"} onClick={() => void select(itemIndex)}>
-              <span>Slide {itemIndex + 1}</span>
-              {item.title}
-            </button>
-          ))}
-        </div>
-        <div className="stack">
-          <SlideFrame kicker={kicker} title={slide.title} bullets={slide.bullets} index={index} total={drafts.length} />
-          <div className="actions">
-            <button className="button ghost" type="button" disabled={index === 0} onClick={() => void select(index - 1)}>
-              Previous slide
-            </button>
-            <button className="button ghost" type="button" disabled={index === drafts.length - 1} onClick={() => void select(index + 1)}>
-              Next slide
+        {menu === "add" && (
+          <div className="menu add">
+            <button onClick={() => add()}>Blank slide</button>
+            <button onClick={() => open("generate")}>
+              <Icon name="stars" />
+              Generate with AI
             </button>
           </div>
-        </div>
-        <form
-          className="editor-card"
-          onSubmit={async (event) => {
-            event.preventDefault();
-            await persist();
-          }}
-        >
-          <label>
-            Slide title
-            <input value={slide.title} onChange={(event) => update({ title: event.target.value })} data-testid="slide-title-input" />
-          </label>
-          <div className="stack">
-            {slide.bullets.map((bullet, bulletIndex) => (
-              <div key={`${slide.id}-${bulletIndex}`} className="bullet-row">
-                <label>
-                  Bullet {bulletIndex + 1}
-                  <input
-                    value={bullet}
-                    onChange={(event) => {
-                      const bullets = slide.bullets.slice();
-                      bullets[bulletIndex] = event.target.value;
-                      update({ bullets });
-                    }}
-                  />
-                </label>
+        )}
+        {typeof menu === "object" && (
+          <div className="menu" style={{ left: menu.x, top: menu.y }}>
+            <button onClick={lock}>{slide.locked ? "Unlock" : "Lock"} slide</button>
+            <button onClick={() => add(true)}>Duplicate</button>
+            <button
+              disabled={deck.slides.length === 1}
+              onClick={() => {
+                const slides = deck.slides
+                  .filter((s) => s.id !== slide.id)
+                  .map((s, position) => ({ ...s, position }));
+                commit(push(h, { ...deck, slides }));
+                select(none);
+              }}
+            >
+              Delete
+            </button>
+          </div>
+        )}
+        <div className="layout">
+          <aside className="rail" aria-label="Slides">
+            <div className="row">
+              <strong>{selected.length ? selected.length + " selected" : deck.slides.length + " slides"}</strong>
+              <button
+                className="chip"
+                onClick={() => check(selected.length === deck.slides.length ? [] : deck.slides.map((s) => s.id))}
+              >
+                {selected.length === deck.slides.length ? "Clear all" : "Select all"}
+              </button>
+            </div>
+            {deck.slides.map((s, i) => (
+              <div
+                className="thumb"
+                key={s.id}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  jump(i);
+                  setMenu({ x: Math.min(innerWidth - 180, e.clientX), y: Math.min(innerHeight - 165, e.clientY) });
+                }}
+              >
+                <input
+                  aria-label={"Select slide " + (i + 1)}
+                  type="checkbox"
+                  checked={selected.includes(s.id)}
+                  onChange={(ev) =>
+                    check(ev.target.checked ? [...selected, s.id] : selected.filter((id) => id !== s.id))
+                  }
+                />
+                {i + 1}
+                <button
+                  ref={index === i ? active : null}
+                  aria-current={index === i}
+                  aria-label={"Slide " + (i + 1) + (s.locked ? ", locked" : "")}
+                  onClick={() => jump(i)}
+                >
+                  <Slide slide={s} />
+                  {s.locked && (
+                    <span className="pin">
+                      <Icon name="lock" size={15} />
+                    </span>
+                  )}
+                  {s.marked && (
+                    <span className="pin marked">
+                      <Icon name="flag" size={15} />
+                    </span>
+                  )}
+                </button>
               </div>
             ))}
-          </div>
-          <label>
-            Speaker notes
-            <textarea value={slide.notes} onChange={(event) => update({ notes: event.target.value })} data-testid="speaker-notes" />
-          </label>
-          <section className="sources" data-testid="sources-panel">
-            <h3>Sources</h3>
-            {slide.citations.length === 0 ? <p className="fine">No sources are linked to this slide.</p> : null}
-            {slide.citations.map((citation, citationIndex) => (
-              <article key={`${citation.chunkId}-${citation.target}-${citation.targetIndex}-${citationIndex}`} className="source-card">
-                <p className="cite-target">{citation.target === "title" ? "Slide title" : `Bullet ${citation.targetIndex + 1}`}</p>
-                <p className="cite-claim">{citation.claim}</p>
-                {citation.href ? (
-                  <a href={citation.href} target="_blank" rel="noreferrer">
-                    {citation.label}
-                  </a>
-                ) : (
-                  <p>{citation.label}</p>
-                )}
-              </article>
-            ))}
-          </section>
-          {error ? (
-            <p className="alert" role="alert">
-              {error}
-            </p>
-          ) : null}
-          <div className="actions">
-            <button className="button" type="submit" disabled={busy} data-testid="save-slide">
-              {busy ? "Saving…" : "Save slide"}
-            </button>
-            {message ? <span data-testid="save-status">{message}</span> : null}
-          </div>
-        </form>
+          </aside>
+          <main>
+            {hint && (
+              <div className="hint">
+                <Icon name="stars" size={17} />
+                Tip: click a text box to select it, or drag across words to regenerate just those.
+                <button
+                  aria-label="Dismiss hint"
+                  onClick={() => {
+                    setHint(false);
+                    try {
+                      localStorage.setItem("homeroom:hint", "1");
+                    } catch {}
+                  }}
+                >
+                  <Icon name="x" size={16} />
+                </button>
+              </div>
+            )}
+            <div className="mini row">
+              <strong>
+                Slide {shown.position + 1} of {deck.slides.length}
+              </strong>
+              {shown.locked && "Skipped (locked) · Manual edits allowed"}
+              {lockButton}
+            </div>
+            <div className={"canvas" + (inserted ? " inserted" : "")}>
+              <Slide
+                key={shown.id}
+                slide={shown}
+                play={preview && { steps: preview, group: 0, auto: true }}
+                controls={
+                  preview
+                    ? undefined
+                    : {
+                        selection,
+                        select,
+                        edit: (id, text) => {
+                          if (text !== slide.elements.find((e) => e.id === id)?.text)
+                            change({ elements: slide.elements.map((e) => (e.id === id ? { ...e, text } : e)) });
+                        },
+                        cite: (n) => {
+                          setHighlight(n);
+                          document.getElementById("source-" + n)?.scrollIntoView({ block: "nearest" });
+                        },
+                        sources: sources.map((c) => c.chunkId),
+                        target: mode ? (target?.elements.map((e) => e.id) ?? []) : undefined,
+                        floating: !mode && !imageSelected && !scope.disabled ? scope.label : undefined,
+                        regenerate: () => open("regen"),
+                      }
+                }
+              />
+            </div>
+            {inserted && (
+              <div className="row">
+                Inserted preview<button onClick={() => travel()}>Undo</button>
+                <button onClick={() => setInserted(false)}>Keep</button>
+              </div>
+            )}
+            <label className="notes">
+              <strong>
+                <Icon name="pencil" size={16} />
+                Speaker notes
+              </strong>
+              <textarea
+                key={shown.id + shown.notes}
+                defaultValue={shown.notes}
+                placeholder="Click to add speaker notes"
+                onBlur={(ev) => {
+                  if (ev.target.value !== shown.notes) change({ notes: ev.target.value });
+                }}
+              />
+            </label>
+          </main>
+          <aside className="sources" aria-label="Sources">
+            <div className="row">
+              <h2>
+                <Icon name="list" />
+                Sources
+              </h2>
+              <small>{sources.length} used</small>
+            </div>
+            <p>Click a [number] on a slide, or click a source here.</p>
+            {sources.map((c, i) => {
+              const href = httpsHref(c.url);
+              const used = deck.slides
+                .filter((s) => s.citations.some((x) => x.chunkId === c.chunkId))
+                .map((s) => s.position + 1);
+              return (
+                <div
+                  id={"source-" + (i + 1)}
+                  className={"source" + (highlight === i + 1 ? " active" : "")}
+                  key={c.chunkId}
+                >
+                  <button onClick={() => setHighlight(highlight === i + 1 ? 0 : i + 1)}>
+                    <b>[{i + 1}]</b>
+                    {c.labelTitle}
+                  </button>
+                  <small>
+                    {href ? (
+                      <a href={href} target="_blank" rel="noreferrer">
+                        {new URL(href).hostname}
+                      </a>
+                    ) : (
+                      c.filename || c.kind
+                    )}
+                  </small>
+                  <small>
+                    Slide{used.length === 1 ? "" : "s"} {used.join(", ")}
+                  </small>
+                </div>
+              );
+            })}
+          </aside>
+        </div>
+        {!mode && (
+          <button className="primary ask" onClick={() => open("chat")}>
+            <Icon name="chat" />
+            Ask Homeroom
+          </button>
+        )}
       </div>
+      {mode && (
+        <Panel
+          mode={mode}
+          deck={deck}
+          slide={slide}
+          selection={actionSelection}
+          onPrompt={setChatPrompt}
+          route={route}
+          left={remaining}
+          setLeft={(n) => {
+            setRemaining(n);
+            if (!route)
+              try {
+                localStorage.setItem(allowanceKey, String(n));
+              } catch {}
+          }}
+          close={close}
+          apply={insert}
+          update={(slides) => {
+            commit(push(h, { ...deck, slides }));
+            close();
+            select(none);
+          }}
+          preview={(id, steps) => {
+            go(deck.slides.findIndex((s) => s.id === id));
+            setPreview([...steps]);
+          }}
+          flush={() => queue.current}
+          seeded={state === "add-image"}
+        />
+      )}
+      {present && (
+        <Presenter
+          key={slide.id}
+          slide={slide}
+          total={deck.slides.length}
+          go={go}
+          mark={() => change({ marked: !slide.marked })}
+          exit={exit}
+        />
+      )}
+      {!route && (
+        <div className="printing">
+          {deck.slides.map((s) => (
+            <Slide key={s.id} slide={s} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }

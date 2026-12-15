@@ -2,10 +2,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DeckEditor } from "./deck-editor";
 import { SignedOut } from "@/components/signed-out";
-import { aiStatus } from "@/lib/ai";
-import { getDeck, getPlan, listDecks } from "@/lib/data";
+import { loadEditorDeck, getPlan, monthlyImageAllowance, loadLessonContext } from "@/lib/data";
 import { isUuid } from "@/lib/ids";
-import { citationLabel, httpsHref } from "@/lib/notes";
+import { lessonContextToPrompt } from "@/lib/lesson-context";
 import { teacherContext } from "@/lib/teacher";
 
 export default async function DayPage({ params }: { params: Promise<{ planId: string; day: string }> }) {
@@ -16,9 +15,10 @@ export default async function DayPage({ params }: { params: Promise<{ planId: st
   if (!isUuid(planId) || !Number.isInteger(dayIndex)) notFound();
   const plan = await getPlan(session.teacher.id, planId);
   if (!plan || dayIndex < 1 || dayIndex > plan.dayCount) notFound();
-  const [deck, decks] = await Promise.all([
-    getDeck(session.teacher.id, planId, dayIndex),
-    listDecks(session.teacher.id, planId),
+  const [deck, allowance, context] = await Promise.all([
+    loadEditorDeck(session.teacher.id, planId, dayIndex),
+    monthlyImageAllowance(session.teacher.id),
+    loadLessonContext(session.teacher.id, planId),
   ]);
   if (!deck || deck.slides.length === 0) {
     return (
@@ -31,39 +31,13 @@ export default async function DayPage({ params }: { params: Promise<{ planId: st
       </section>
     );
   }
-  const ai = aiStatus();
-  const prev = decks.some((item) => item.dayIndex === dayIndex - 1) ? `/plans/${planId}/days/${dayIndex - 1}` : null;
-  const next = decks.some((item) => item.dayIndex === dayIndex + 1) ? `/plans/${planId}/days/${dayIndex + 1}` : null;
   return (
     <DeckEditor
-      planId={planId}
-      planTitle={plan.title || "Untitled plan"}
-      dayIndex={dayIndex}
-      dayCount={plan.dayCount}
-      deckTitle={deck.title}
-      prevHref={prev}
-      nextHref={next}
-      sample={ai.mode === "sample"}
-      model={ai.model}
-      slides={deck.slides.map((slide) => ({
-        id: slide.id,
-        title: slide.title,
-        bullets: slide.bullets,
-        notes: slide.notes,
-        citations: slide.citations
-          .filter((citation) => citation.target === "title" || citation.target === "bullet")
-          .map((citation) => ({
-            target: citation.target as "title" | "bullet",
-            targetIndex: citation.targetIndex,
-            chunkId: citation.chunkId,
-            claim: citation.claim,
-            href: httpsHref(citation.url),
-            label: citationLabel(
-              { title: citation.labelTitle, kind: citation.kind, url: citation.url, filename: citation.filename },
-              { pageNumber: citation.pageNumber, chunkIndex: citation.chunkIndex },
-            ),
-          })),
-      }))}
+      key={deck.id}
+      initial={deck}
+      route={{ planId, day: dayIndex }}
+      left={allowance.left}
+      context={lessonContextToPrompt(context && { ...context, sourceFiles: [] })}
     />
   );
 }

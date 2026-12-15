@@ -3,6 +3,13 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 const PAIRS = [
+  ...["sn-soft", "sn-accentsoft", "sn-surface", "sn-bg"].flatMap((bg) =>
+    ["sn-muted", "sn-ink", "sn-accentink"].map((ink) => [ink, bg]),
+  ),
+  ["sn-primaryink", "sn-primarydeep"],
+  ["sn-accentink", "sn-input"],
+  ["sn-ink", "sn-input"],
+  ["sn-muted", "sn-input"],
   ["sn-ink", "sn-bg"],
   ["sn-ink", "sn-surface"],
   ["sn-muted", "sn-bg"],
@@ -24,9 +31,17 @@ test("garden text tokens meet 4.5:1", async () => {
   const ui = await readFile(new URL("../src/app/globals.css", import.meta.url), "utf8");
   const home = await readFile(new URL("../src/components/home-screen.tsx", import.meta.url), "utf8");
   const box = await readFile(new URL("../src/components/build-box.tsx", import.meta.url), "utf8");
-  const used = `${ui}\n${home}\n${box}`;
+  const editor = await readFile(
+    new URL("../src/app/plans/[planId]/days/[day]/editor.css", import.meta.url),
+    "utf8",
+  );
+  const used = `${editor}\n${ui}\n${home}\n${box}`;
   for (const [ink, surface] of PAIRS) {
-    assert.equal(used.includes(`--${ink}`) || used.includes(`--${surface}`), true, `${ink} on ${surface} is not used`);
+    assert.equal(
+      used.includes(`--${ink}`) || used.includes(`--${surface}`),
+      true,
+      `${ink} on ${surface} is not used`,
+    );
     const ratio = contrast(token(theme, ink), token(theme, surface));
     assert.equal(ratio >= 4.5, true, `${ink} on ${surface} is ${ratio.toFixed(2)}`);
   }

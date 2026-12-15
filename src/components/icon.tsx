@@ -19,6 +19,30 @@ export function Icon({
     "aria-hidden": true as const,
   };
   switch (name) {
+    case "undo":
+      return <svg {...props}><path d="M9 5 3 11l6 6M3 11h11a6 6 0 0 1 6 6v2" /></svg>;
+    case "redo":
+      return <svg {...props}><path d="m15 5 6 6-6 6m6-6H10a6 6 0 0 0-6 6v2" /></svg>;
+    case "play":
+      return <svg {...props}><path d="M6 4v16l14-8z" /></svg>;
+    case "download":
+      return <svg {...props}><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5" /></svg>;
+    case "image":
+      return <svg {...props}><path d="M3 4h18v16H3zM3 17l6-6 5 5 3-3 4 4M15 8h1v1h-1z" /></svg>;
+    case "motion":
+      return <svg {...props}><path d="M3 6h6M2 12h5m-4 6h6M12 5v14l10-7z" /></svg>;
+    case "flag":
+      return <svg {...props}><path d="M5 22V3q4-2 8 0t8 0v11q-4 2-8 0t-8 0" /></svg>;
+    case "back":
+      return <svg {...props}><path d="M20 12H4m7-7-7 7 7 7" /></svg>;
+    case "list":
+      return <svg {...props}><path d="M8 5h13M8 12h13M8 19h13M3 5h.2M3 12h.2M3 19h.2" /></svg>;
+    case "lock":
+      return <svg {...props}><path d="M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 15v2" /></svg>;
+    case "unlock":
+      return <svg {...props}><path d="M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0M12 15v2" /></svg>;
+    case "stars":
+      return <svg {...props}><path d="M10 4q0 9 8 9-8 0-8 9 0-9-8-9 8 0 8-9M19 2v6m-3-3h6" /></svg>;
     case "clip":
       return (
         <svg {...props}>
