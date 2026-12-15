@@ -9,7 +9,7 @@ const A = "11111111-1111-4111-8111-111111111111";
 const B = "22222222-2222-4222-8222-222222222222";
 const root = new URL("..", import.meta.url);
 
-test("two teachers cannot see each other's plans or files", async () => {
+async function database() {
   const migrationDir = new URL("../supabase/migrations/", import.meta.url);
   const migrationNames = (await readdir(migrationDir)).filter((name) => name.endsWith(".sql")).sort();
   const migrations = await Promise.all(
@@ -58,6 +58,73 @@ test("two teachers cannot see each other's plans or files", async () => {
       ('${B}', 'b@example.com');
   `);
 
+  return db;
+}
+
+test("editor snapshots are atomic, owner-only and limited to supported effects", async (t) => {
+  const db = await database();
+  t.after(() => db.close());
+  await asUser(db, A, "select create_blank_plan('Leaf',1,'deck')");
+  const { id, deck_id, plan_id } = (await asUser(db, A, "select * from slides")).rows[0]!;
+  const slide = {
+    id,
+    locked: true,
+    elements: [{ id: "title", kind: "title", text: "Light", position: 0 }],
+    image: {
+      url: "https://example.com/leaf",
+      alt: "Leaf",
+      description: "Green leaf",
+      sourceKind: "ai",
+      sourceLine: "AI-generated illustration",
+    },
+    animations: [{ elementId: "title", effect: "fade", start: "on_click", durationMs: 650 }],
+    citations: [],
+  };
+  const save = (user: string) => asUser(db, user, "select save_editor_deck($1,$2)", [deck_id, JSON.stringify([slide])]);
+  await assert.rejects(
+    asUser(
+      db,
+      B,
+      "insert into slide_images(slide_id,url,alt,description,source_kind,source_line) values($1,'x','x','x','ai','AI-generated illustration')",
+      [id],
+    ),
+    /foreign key/,
+  );
+  await save(A);
+  await assert.rejects(save(B));
+  for (const [table, change] of [
+    ["slides", "locked=false"],
+    ["slide_images", "alt='X'"],
+    ["slide_animations", "effect='spin'"],
+  ]) {
+    assert.equal((await asUser(db, A, "select * from " + table)).rows.length, 1);
+    assert.deepEqual((await asUser(db, B, "select * from " + table)).rows, []);
+    assert.deepEqual((await asUser(db, B, "update " + table + " set " + change + " returning *")).rows, []);
+  }
+  await assert.rejects(
+    asUser(db, B, "insert into slides(deck_id,plan_id,position,title,locked) values($1,$2,2,'X',true)", [
+      deck_id,
+      plan_id,
+    ]),
+    /foreign key/,
+  );
+  await assert.rejects(
+    asUser(
+      db,
+      B,
+      `insert into slide_animations(slide_id,position,element_id,effect,"start",duration_ms) values($1,2,'title','fade','on_click',100)`,
+      [id],
+    ),
+    /foreign key/,
+  );
+  slide.locked = false;
+  slide.animations[0]!.effect = "bounce";
+  await assert.rejects(save(A), /slide_animations_effect_check/);
+  assert.deepEqual((await asUser(db, A, "select locked,title from slides")).rows, [{ locked: true, title: "Light" }]);
+});
+
+test("two teachers cannot see each other's plans or files", async () => {
+  const db = await database();
   const planA = await asUser(db, A, "select public.create_plan($1::jsonb) as id", [
     JSON.stringify({
       title: "Water",
@@ -98,7 +165,9 @@ test("two teachers cannot see each other's plans or files", async () => {
     asUser(db, A, "insert into plans (user_id, title, day_count) values ($1::uuid, 'Nope', 1)", [B]),
   );
   await assert.rejects(
-    asUser(db, B, "insert into decks (plan_id, user_id, day_index, title) values ($1::uuid, auth.uid(), 1, 'Steal')", [planId]),
+    asUser(db, B, "insert into decks (plan_id, user_id, day_index, title) values ($1::uuid, auth.uid(), 1, 'Steal')", [
+      planId,
+    ]),
   );
 
   await asUser(db, A, "insert into storage.objects (bucket_id, name) values ('sources', $1)", [`${A}/plan/notes.txt`]);
@@ -176,3 +245,24 @@ async function walk(dir: string): Promise<string[]> {
 function fileUrl(url: URL): string {
   return url.pathname;
 }
+
+test("the demo deck can be seeded with real slide ids and inline source links", async (t) => {
+  const db = await database();
+  t.after(() => db.close());
+  const { sampleSeed } = await import("../src/lib/editor/sample-deck");
+  const ids = (n: number) => Array.from({ length: n }, () => crypto.randomUUID());
+  const { plan, deck } = sampleSeed(crypto.randomUUID(), ids(8), ids(3));
+  const created = await asUser(db, A, "select create_plan($1) as id", [JSON.stringify(plan)]);
+  await asUser(db, A, "insert into decks(id,plan_id,day_index,title) values($1,$2,1,$3)", [
+    deck.id,
+    created.rows[0]!.id,
+    deck.title,
+  ]);
+  await asUser(db, A, "select save_editor_deck($1,$2)", [deck.id, JSON.stringify(deck.slides)]);
+  assert.equal((await asUser(db, A, "select * from slides")).rows.length, 8);
+  assert.equal((await asUser(db, A, "select distinct chunk_id from citations")).rows.length, 3);
+  assert.equal(
+    (await asUser(db, A, "select source_line from slide_images")).rows[0]!.source_line,
+    deck.slides[3]!.image!.sourceLine,
+  );
+});

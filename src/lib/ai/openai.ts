@@ -2,8 +2,8 @@ import "server-only";
 
 import OpenAI from "openai";
 import { zodTextFormat } from "openai/helpers/zod";
-import type { ZodType } from "zod";
-import { UserError } from "../errors";
+import { z, type ZodType } from "zod";
+import { UserError, openAiRequestError } from "../errors";
 import { repairDeck, repairOutline } from "./repair";
 import { deckSchema, outlineSchema, type DeckJson, type OutlineJson } from "./schemas";
 import { configuredModel, estimateCost, reasoningEffort } from "./pricing";
@@ -13,11 +13,19 @@ import type {
   LessonProvider,
   OutlineDraft,
   OutlineRequest,
-  RegenRequest,
+  ImageRequest,
+  UsageEvent,
   SourceChunkInput,
   UsageSink,
 } from "./types";
 import { LIMITS } from "../limits";
+
+import type { EditorRequest } from "./editor-request";
+import type { Proposal } from "../editor/chat";
+import { textElements } from "../editor/types";
+import { SUPPORTED_EFFECTS } from "../editor/animations";
+import { illustration } from "../editor/images";
+import { searchImages } from "./image-search";
 
 let client: OpenAI | null = null;
 
@@ -56,29 +64,151 @@ export class OpenAILessonProvider implements LessonProvider {
     return repairDeck(deckFromJson(parsed, input.chunks), input.chunks);
   }
 
-  async regenerateSlides(input: RegenRequest): Promise<DeckDraft> {
-    const parsed = await this.complete(
-      "regenerateSlides",
-      "lesson_deck",
-      deckSchema,
-      `Rewrite these slides in the teacher's style note. Keep every statement supported by a chunk id from the excerpts. Style note: ${input.styleNotes || "Clear classroom language."}`,
-      deckUser({
-        planTitle: input.dayTitle,
-        dayIndex: 1,
-        dayCount: 1,
-        dayTitle: input.dayTitle,
-        objectives: input.styleNotes,
-        points: input.slides.flatMap((slide) => slide.bullets),
-        otherDayTitles: [],
-        chunks: input.chunks,
-      }),
-      12000,
+  private async rewrite(
+    input: EditorRequest,
+    operation: "regenerateSlides" | "regenerateElements" | "regenerateText" | "chatEdit",
+  ) {
+    const fields = input.targets.flatMap((t) => t.elements.filter((e) => e.kind !== "image"));
+    const { texts } = await this.complete(
+      operation,
+      "rewrite",
+      z.object({ texts: z.array(z.string()) }),
+      "Rewrite the targeted text following the instruction and lesson context. Preserve facts and inline citation markers. Return one string per non-image element in order. For ranges return only replacement text.",
+      JSON.stringify(input),
+      6000,
     );
-    return repairDeck(deckFromJson(parsed, input.chunks), input.chunks);
+    if (texts.length !== fields.length) throw new UserError("The rewrite did not match the selection. Try again.");
+    let i = 0;
+    return input.targets.map((t) => ({
+      ...t,
+      elements: t.elements.filter((e) => e.kind !== "image").map((e) => ({ ...e, text: texts[i++]! })),
+    }));
+  }
+
+  regenerateSlides(input: EditorRequest) {
+    return this.rewrite(input, "regenerateSlides");
+  }
+  regenerateElements(input: EditorRequest) {
+    return this.rewrite(input, "regenerateElements");
+  }
+  regenerateText(input: EditorRequest) {
+    return this.rewrite(input, "regenerateText");
+  }
+
+  async suggestAnimations(input: EditorRequest) {
+    const schema = z.object({
+      steps: z.array(
+        z.object({
+          slideId: z.string(),
+          elementId: z.string(),
+          effect: z.enum(["appear", "fade", "fly_in", "zoom", "wipe", "spin"]),
+          start: z.enum(["on_click", "with_previous", "after_previous"]),
+          direction: z.string().nullable(),
+          durationMs: z.number().int(),
+        }),
+      ),
+    });
+    const { steps } = await this.complete(
+      "suggestAnimations",
+      "animations",
+      schema,
+      "Create ordered steps for the selected elements. Use only these effects and directions: " +
+        JSON.stringify(SUPPORTED_EFFECTS),
+      JSON.stringify(input),
+      4000,
+    );
+    return input.targets.map((t) => ({
+      slideId: t.slideId,
+      steps: steps.flatMap(({ slideId, ...s }) => {
+        if (slideId !== t.slideId || !t.elements.some((e) => e.id === s.elementId)) return [];
+        const direction = SUPPORTED_EFFECTS[s.effect].directions.find((d) => d === s.direction) ?? null;
+        return [{ ...s, direction, durationMs: Math.max(0, s.durationMs) }];
+      }),
+    }));
+  }
+
+  async generateSlide(input: EditorRequest) {
+    const draft = await this.complete(
+      "generateSlide",
+      "new_slide",
+      z.object({ title: z.string(), bullets: z.array(z.string()), notes: z.string() }),
+      "Write one new lesson slide based on the targets and instruction. Respect the source policy. Never invent citations.",
+      JSON.stringify(input),
+      2000,
+    );
+    return {
+      id: crypto.randomUUID(),
+      position: input.targets.at(-1)!.position + 1,
+      locked: false,
+      elements: textElements(draft.title, draft.bullets),
+      notes: draft.notes,
+      citations: [],
+      animations: [],
+    };
+  }
+
+  async chatEdit(input: EditorRequest): Promise<Proposal> {
+    const { add } = await this.complete(
+      "chatEdit",
+      "intent",
+      z.object({ add: z.boolean() }),
+      "Set add true if the teacher asks for a new slide, false for a rewrite.",
+      JSON.stringify(input),
+      500,
+    );
+    if (add)
+      return {
+        kind: "add_slide",
+        afterPosition: input.targets.at(-1)!.position,
+        slide: await this.generateSlide(input),
+      };
+    return { kind: "edit", targets: await this.rewrite(input, "chatEdit") };
+  }
+
+  async findImages(input: ImageRequest) {
+    const picks = await searchImages(input.description);
+    const missing = Math.min(input.remaining, 3 - picks.length);
+    for (let i = 0; i < missing; i++) {
+      picks.push(await this.generateIllustration({ ...input, remaining: input.remaining - i }));
+    }
+    return picks;
+  }
+
+  async generateIllustration(input: ImageRequest) {
+    if (!(input.remaining > 0)) throw new UserError("No AI images left this month.");
+    const model = "gpt-image-2";
+    try {
+      const result = await getClient().images.generate({
+        model,
+        n: 1,
+        quality: "low",
+        prompt:
+          "Draw a clear educational illustration. " +
+          input.description +
+          "\n" +
+          input.lesson_context +
+          "\nTarget text: " +
+          input.targets.flatMap((t) => t.elements.map((e) => e.text)).join(" "),
+      });
+      const data = result.data?.[0]?.b64_json;
+      if (!data) throw new UserError("The illustration didn't come back. Try again.");
+      await this.sink({
+        operation: "generateIllustration",
+        model,
+        inputTokens: result.usage?.input_tokens ?? 0,
+        outputTokens: result.usage?.output_tokens ?? 0,
+        cachedInputTokens: 0,
+        cacheWriteTokens: 0,
+        estimatedCostUsd: 0,
+      });
+      return illustration(input.description, "data:image/png;base64," + data);
+    } catch (error) {
+      throw friendlyAiError(error);
+    }
   }
 
   private async complete<T>(
-    operation: "generateOutline" | "generateDeck" | "regenerateSlides",
+    operation: UsageEvent["operation"],
     name: string,
     schema: ZodType<T>,
     system: string,
@@ -133,11 +263,7 @@ function getClient(): OpenAI {
 
 function friendlyAiError(error: unknown): UserError {
   if (error instanceof UserError) return error;
-  if (error instanceof OpenAI.APIError) {
-    if (error.status === 401) return new UserError("OpenAI rejected the API key. Check OPENAI_API_KEY.");
-    if (error.status === 429) return new UserError("OpenAI is rate-limiting this key. Wait a minute and try again.");
-    return new UserError("OpenAI had an error. Try again in a moment.");
-  }
+  if (error instanceof OpenAI.APIError) return openAiRequestError(error);
   return new UserError("The lesson draft didn't come back. Try again.");
 }
 
@@ -158,7 +284,7 @@ function deckSystem(input: DeckRequest): string {
     "Produce 10 slides, and stay between 8 and 12.",
     "Each slide has a title, 2 to 4 short bullets, and speaker notes of two or three sentences that tell the teacher what to say.",
     "Speaker notes only talk through the bullets. Do not add new facts and do not include URLs.",
-    "Every bullet and the slide title needs a citation. target is \"title\" or \"bullet\". targetIndex is 0 for the title and the bullet index for a bullet. chunkId is an excerpt id like c3. claim repeats the statement you are supporting.",
+    'Every bullet and the slide title needs a citation. target is "title" or "bullet". targetIndex is 0 for the title and the bullet index for a bullet. chunkId is an excerpt id like c3. claim repeats the statement you are supporting.',
     "Use only the excerpts. If the excerpts do not support a statement, do not write it.",
     `This is day ${input.dayIndex} of ${input.dayCount}: ${input.dayTitle}.`,
   ].join(" ");

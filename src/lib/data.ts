@@ -1,8 +1,12 @@
 import "server-only";
 
+import { textElements, type EditorDeck, type ImagePick, type SlideElement } from "./editor/types";
+import type { AnimationStep } from "./editor/animations";
+import { imageAllowance } from "./editor/images";
+
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { UserError } from "./errors";
-import { isLessonContextEmpty, lessonContextSchema, type LessonContext } from "./lesson-context";
+import { readLessonContext, isLessonContextEmpty, lessonContextSchema, type LessonContext } from "./lesson-context";
 import type { OutlineInput, SlideInput } from "./forms";
 import { asNumber, asStrings } from "./labels";
 import { createClient } from "./supabase/server";
@@ -704,4 +708,81 @@ export async function logUsage(userId: string, planId: string, event: UsageEvent
 async function unwrapList<T>(result: { data: T[] | null; error: { message: string } | null }): Promise<T[]> {
   if (result.error) throw new UserError("Couldn't load that.");
   return result.data ?? [];
+}
+
+export async function loadEditorDeck(userId: string, planId: string, day: number): Promise<EditorDeck | null> {
+  const deck = await getDeck(userId, planId, day);
+  if (!deck) return null;
+  const db = await userClient(userId);
+  const rows = await db
+    .from("slides")
+    .select(
+      `
+    id, locked, elements,
+    image:slide_images(url,alt,description,sourceKind:source_kind,sourceLine:source_line,license,creator,landingUrl:landing_url),
+    animations:slide_animations(position,elementId:element_id,effect,start,direction,durationMs:duration_ms)
+  `,
+    )
+    .eq("deck_id", deck.id)
+    .overrideTypes<
+      {
+        id: string;
+        locked: boolean;
+        elements: SlideElement[] | null;
+        image: ImagePick | ImagePick[] | null;
+        animations: (AnimationStep & { position: number })[];
+      }[],
+      { merge: false }
+    >()
+    .then(unwrapList);
+  return {
+    id: deck.id,
+    title: deck.title,
+    slides: deck.slides.map((slide) => {
+      const row = rows.find((r) => r.id === slide.id);
+      if (!row) throw new UserError("The deck changed. Refresh and try again.");
+      const blank =
+        deck.slides.length === 1 &&
+        !slide.bullets.length &&
+        slide.title === deck.title &&
+        !slide.notes &&
+        !slide.citations.length;
+      return {
+        id: slide.id,
+        position: slide.position,
+        locked: row.locked,
+        notes: slide.notes,
+        citations: slide.citations,
+        elements: row.elements ?? textElements(blank ? "" : slide.title, slide.bullets),
+        image: Array.isArray(row.image) ? row.image[0] : (row.image ?? undefined),
+        animations: row.animations.sort((a, b) => a.position - b.position),
+      };
+    }),
+  };
+}
+
+export async function saveEditorDeck(userId: string, deck: EditorDeck) {
+  await call(await userClient(userId), "save_editor_deck", { p_deck_id: deck.id, p_slides: deck.slides });
+}
+
+export async function monthlyImageAllowance(userId: string, now = new Date()) {
+  const db = await userClient(userId);
+  const month = (offset: number) =>
+    new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + offset, 1)).toISOString();
+  const { count, error } = await db
+    .from("ai_usage")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .eq("operation", "generateIllustration")
+    .gte("created_at", month(0))
+    .lt("created_at", month(1));
+  if (error || count == null) throw new UserError("Couldn't check the image allowance.");
+  return imageAllowance(count);
+}
+
+export async function loadLessonContext(userId: string, planId: string) {
+  const db = await userClient(userId);
+  const { data, error } = await db.from("plans").select("lesson_context").eq("id", planId).single();
+  if (error) throw new UserError("Couldn't load the lesson context.");
+  return readLessonContext(data.lesson_context);
 }

@@ -1,9 +1,10 @@
+import { MockEditor } from "./mock-editor";
 import { LIMITS } from "../limits";
 import { repairDeck, repairOutline, bestChunk } from "./repair";
 import { claimPool, shortTitle } from "./text";
-import type { DeckDraft, DeckRequest, LessonProvider, OutlineDraft, OutlineRequest, RegenRequest, SlideDraft } from "./types";
+import type { DeckDraft, DeckRequest, LessonProvider, OutlineDraft, OutlineRequest, SlideDraft } from "./types";
 
-export class SampleLessonProvider implements LessonProvider {
+export class SampleLessonProvider extends MockEditor implements LessonProvider {
   readonly mode = "sample" as const;
   readonly model = "sample-planner";
 
@@ -65,17 +66,6 @@ export class SampleLessonProvider implements LessonProvider {
         ],
       });
     });
-    return repairDeck({ title: input.dayTitle, slides }, chunks);
-  }
-
-  async regenerateSlides(input: RegenRequest): Promise<DeckDraft> {
-    const chunks = input.chunks.map((chunk) => ({ id: chunk.id, text: chunk.text }));
-    const slides: SlideDraft[] = input.slides.slice(0, LIMITS.maxSlides).map((slide) => ({
-      title: slide.title,
-      bullets: slide.bullets,
-      notes: slide.notes,
-      citations: [],
-    }));
     return repairDeck({ title: input.dayTitle, slides }, chunks);
   }
 }
