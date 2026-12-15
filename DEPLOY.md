@@ -7,8 +7,8 @@ Do not publish this app on Grok Build. If a Grok Build publish card is still ope
 ## 1. Create the Supabase project
 
 1. In the Supabase dashboard, create a project in your own account.
-2. Open **SQL Editor** and run `supabase/migrations/20261215143000_homeroom.sql`.
-   That file creates the tables, the private `sources` storage bucket, the storage policies, and the row level security policies.
+2. Open **SQL Editor** and run every file in `supabase/migrations` in filename order.
+   Those files create the tables, the private `sources` storage bucket, the storage policies, and the row level security policies.
 3. If you use the Supabase CLI instead, from this repo run `supabase link` and `supabase db push`. Docker has to be running for `supabase start`. This machine could not start Docker, so the migration was checked against embedded Postgres, not a live Supabase API.
 4. If `supabase start` rejects a key in `supabase/config.toml`, run `supabase init` in a scratch directory and copy the keys it writes, keeping `enable_signup = false` and `enable_anonymous_sign_ins = false`.
 

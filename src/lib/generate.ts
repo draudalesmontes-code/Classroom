@@ -13,6 +13,7 @@ import {
   listChunks,
   listOutline,
   logUsage,
+  noteStage,
   saveOutline,
   setPlanError,
   storeGeneratedOutline,
@@ -30,6 +31,7 @@ export async function startOutline(teacherId: string, planId: string, retry: boo
   if (claim.state === "ready") return { pending: false };
   if (claim.state === "pending") return { pending: true };
   if (claim.state === "blocked") throw new UserError(claim.error);
+  await noteStage(teacherId, planId, "outline", "running");
   try {
     const plan = await getPlan(teacherId, planId);
     if (!plan) throw new UserError("That plan was not found.");
@@ -43,9 +45,11 @@ export async function startOutline(teacherId: string, planId: string, retry: boo
       chunks,
     });
     await storeGeneratedOutline(teacherId, planId, outline);
+    await noteStage(teacherId, planId, "outline", "done");
     return { pending: false };
   } catch (error) {
     const message = error instanceof UserError ? error.message : "The outline didn't draft. Try again.";
+    await noteStage(teacherId, planId, "outline", "error");
     await setPlanError(teacherId, planId, message, "outlining");
     throw error instanceof UserError ? error : new UserError(message);
   }

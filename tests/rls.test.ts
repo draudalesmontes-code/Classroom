@@ -10,8 +10,14 @@ const B = "22222222-2222-4222-8222-222222222222";
 const root = new URL("..", import.meta.url);
 
 test("two teachers cannot see each other's plans or files", async () => {
-  const migration = await readFile(new URL("../supabase/migrations/20261215143000_homeroom.sql", import.meta.url), "utf8");
-  assert.equal(/plan_shares|student|class_code|class-code|upvote|quiz/i.test(migration), false);
+  const migrationDir = new URL("../supabase/migrations/", import.meta.url);
+  const migrationNames = (await readdir(migrationDir)).filter((name) => name.endsWith(".sql")).sort();
+  const migrations = await Promise.all(
+    migrationNames.map(async (name) => ({ name, sql: await readFile(new URL(name, migrationDir), "utf8") })),
+  );
+  for (const migration of migrations) {
+    assert.equal(/plan_shares|student|class_code|class-code|upvote|quiz/i.test(migration.sql), false, migration.name);
+  }
   const db = new PGlite({ extensions: { pgcrypto } });
   await db.exec(`
     create extension if not exists pgcrypto;
@@ -45,7 +51,7 @@ test("two teachers cannot see each other's plans or files", async () => {
     grant usage on schema storage to anon, authenticated;
     grant execute on function storage.foldername(text) to anon, authenticated;
   `);
-  await db.exec(migration);
+  for (const migration of migrations) await db.exec(migration.sql);
   await db.exec(`
     insert into auth.users (id, email) values
       ('${A}', 'a@example.com'),
@@ -110,6 +116,21 @@ test("two teachers cannot see each other's plans or files", async () => {
 
   const shares = await db.query<{ name: string | null }>("select to_regclass('public.plan_shares')::text as name");
   assert.equal(shares.rows[0]?.name, null);
+
+  const section = await asUser(db, A, "insert into sections (name, position) values ('Rivers', 0) returning id");
+  const sectionId = String(section.rows[0]?.id);
+  assert.ok(sectionId);
+  const hiddenSections = await asUser(db, B, "select id from sections");
+  assert.equal(hiddenSections.rows.length, 0);
+  await assert.rejects(asUser(db, A, "insert into sections (user_id, name) values ($1::uuid, 'Nope')", [B]));
+  await asUser(db, A, "update plans set section_id = $1::uuid where id = $2::uuid", [sectionId, planId]);
+  const filed = await asUser(db, A, "select section_id from plans where id = $1::uuid", [planId]);
+  assert.equal(String(filed.rows[0]?.section_id), sectionId);
+  const stranger = await asUser(db, B, "select section_id from plans");
+  assert.equal(stranger.rows.length, 0);
+  await asUser(db, A, "select public.note_stage($1::uuid, 'outline', 'running')", [planId]);
+  const jobsForB = await asUser(db, B, "select plan_id from generation_jobs");
+  assert.equal(jobsForB.rows.length, 0);
   await db.close();
 });
 

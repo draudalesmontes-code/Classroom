@@ -14,6 +14,7 @@ export type PlanRecord = {
   status: string;
   error: string | null;
   updatedAt: string;
+  sectionId: string | null;
 };
 
 export type PlanSummary = PlanRecord & { sourceCount: number; deckCount: number };
@@ -74,6 +75,7 @@ type PlanRow = {
   status: string;
   error: string | null;
   updated_at: string;
+  section_id?: string | null;
 };
 
 const SAFE_RPC = [
@@ -115,6 +117,7 @@ function planFrom(row: PlanRow): PlanRecord {
     status: row.status,
     error: row.error,
     updatedAt: new Date(row.updated_at).toISOString(),
+    sectionId: row.section_id ?? null,
   };
 }
 
@@ -136,7 +139,7 @@ export async function getPlan(userId: string, planId: string): Promise<PlanRecor
   const supabase = await userClient(userId);
   const { data, error } = await supabase
     .from("plans")
-    .select("id, title, day_count, status, error, updated_at")
+    .select("id, title, day_count, status, error, updated_at, section_id")
     .eq("id", planId)
     .maybeSingle();
   if (error) throw new UserError("Couldn't load that plan.");
@@ -147,7 +150,7 @@ export async function listPlans(userId: string): Promise<PlanSummary[]> {
   const supabase = await userClient(userId);
   const { data, error } = await supabase
     .from("plans")
-    .select("id, title, day_count, status, error, updated_at")
+    .select("id, title, day_count, status, error, updated_at, section_id")
     .order("updated_at", { ascending: false })
     .limit(24);
   if (error) throw new UserError("Couldn't load your plans.");
@@ -552,6 +555,78 @@ export async function usageSince(userId: string, sinceIso: string): Promise<{ ca
     .gt("created_at", sinceIso)
     .then(unwrapList<{ estimated_cost_usd: number | string }>);
   return { calls: rows.length, cost: rows.reduce((sum, row) => sum + asNumber(row.estimated_cost_usd), 0) };
+}
+
+export type SectionRecord = { id: string; name: string; position: number };
+
+export type JobRecord = {
+  planId: string;
+  dayIndex: number;
+  stage: "sources" | "outline" | "slides";
+  status: "running" | "done" | "error";
+};
+
+export async function listSections(userId: string): Promise<SectionRecord[]> {
+  const supabase = await userClient(userId);
+  const { data, error } = await supabase.from("sections").select("id, name, position").order("position");
+  if (error) throw new UserError("Couldn't load your sections.");
+  return ((data ?? []) as { id: string; name: string; position: number | string }[]).map((row) => ({
+    id: row.id,
+    name: row.name,
+    position: asNumber(row.position),
+  }));
+}
+
+export async function createSection(userId: string, name: string): Promise<SectionRecord> {
+  const cleaned = name.replace(/\s+/g, " ").trim().slice(0, 80);
+  if (!cleaned) throw new UserError("Name the section first.");
+  const supabase = await userClient(userId);
+  const existing = await listSections(userId);
+  if (existing.length >= 30) throw new UserError("30 sections is the limit. Rename one you already have.");
+  const { data, error } = await supabase
+    .from("sections")
+    .insert({ user_id: userId, name: cleaned, position: existing.length })
+    .select("id, name, position")
+    .single();
+  if (error || !data) throw new UserError("Couldn't add that section.");
+  const row = data as { id: string; name: string; position: number | string };
+  return { id: row.id, name: row.name, position: asNumber(row.position) };
+}
+
+export async function setPlanSection(userId: string, planId: string, sectionId: string): Promise<void> {
+  const supabase = await userClient(userId);
+  const { data, error } = await supabase.from("plans").update({ section_id: sectionId }).eq("id", planId).select("id");
+  if (error) {
+    if (/foreign key|23503|section/i.test(error.message)) throw new UserError("That section was not found.");
+    throw new UserError("Couldn't file that plan.");
+  }
+  if (!Array.isArray(data) || data.length === 0) throw new UserError("That plan was not found.");
+}
+
+export async function listJobs(userId: string): Promise<JobRecord[]> {
+  const supabase = await userClient(userId);
+  const { data, error } = await supabase.from("generation_jobs").select("plan_id, day_index, stage, status");
+  if (error) throw new UserError("Couldn't load generation progress.");
+  return ((data ?? []) as { plan_id: string; day_index: number | string; stage: string; status: string }[]).flatMap((row) => {
+    if (row.stage !== "sources" && row.stage !== "outline" && row.stage !== "slides") return [];
+    if (row.status !== "running" && row.status !== "done" && row.status !== "error") return [];
+    return [{ planId: row.plan_id, dayIndex: asNumber(row.day_index), stage: row.stage, status: row.status }];
+  });
+}
+
+export async function noteStage(
+  userId: string,
+  planId: string,
+  stage: "sources" | "outline",
+  status: "running" | "done" | "error",
+): Promise<void> {
+  try {
+    const supabase = await userClient(userId);
+    const { error } = await supabase.rpc("note_stage", { p_plan_id: planId, p_stage: stage, p_status: status });
+    if (error) console.error("stage", error.message.slice(0, 160));
+  } catch (error) {
+    console.error("stage", error instanceof Error ? error.message.slice(0, 160) : "error");
+  }
 }
 
 export async function logUsage(userId: string, planId: string, event: UsageEvent): Promise<void> {

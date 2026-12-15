@@ -1,72 +1,40 @@
-import Link from "next/link";
-import { DeletePlanButton } from "@/components/delete-plan";
+import { HomeScreen } from "@/components/home-screen";
 import { SignedOut } from "@/components/signed-out";
-import { listDeckLinks, listPlans } from "@/lib/data";
-import { formatWhen, statusLabel } from "@/lib/labels";
+import { listDeckLinks, listJobs, listPlans, listSections } from "@/lib/data";
+import { isUuid } from "@/lib/ids";
 import { teacherContext } from "@/lib/teacher";
 
-export default async function HomePage() {
+export default async function HomePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ section?: string; notice?: string }>;
+}) {
   const session = await teacherContext();
   if (!session.ok) return <SignedOut />;
-  const [plans, decks] = await Promise.all([listPlans(session.teacher.id), listDeckLinks(session.teacher.id)]);
+  const query = await searchParams;
+  const activeSection = query.section && isUuid(query.section) ? query.section : null;
+  const [plans, decks, sections, jobs] = await Promise.all([
+    listPlans(session.teacher.id),
+    listDeckLinks(session.teacher.id),
+    listSections(session.teacher.id),
+    listJobs(session.teacher.id),
+  ]);
   return (
-    <>
-      <section className="home-hero">
-        <div>
-          <h1>Lesson decks from the reading you already assigned.</h1>
-          <p className="lede">
-            Paste a public page or a PDF. Homeroom drafts a multi-day outline, then a slide deck for each day with the source on every point.
-          </p>
-        </div>
-        <Link className="button" href="/plans/new" data-testid="new-plan">
-          New plan
-        </Link>
-      </section>
-      <h2>Recent decks</h2>
-      {plans.length === 0 ? (
-        <section className="panel">
-          <p>No decks yet. Start with a page you already teach from.</p>
-        </section>
-      ) : (
-        <ul className="deck-list">
-          {plans.map((plan) => {
-            const days = decks.filter((deck) => deck.planId === plan.id);
-            const title = plan.title || "Untitled plan";
-            return (
-              <li key={plan.id} className="deck-card">
-                <div className="deck-card-top">
-                  <h2>
-                    <Link href={`/plans/${plan.id}`}>{title}</Link>
-                  </h2>
-                </div>
-                <div className="meta">
-                  <span className="pill">{statusLabel(plan.status)}</span>
-                  <span>
-                    {plan.dayCount} {plan.dayCount === 1 ? "day" : "days"}
-                  </span>
-                  <span>
-                    {plan.sourceCount} {plan.sourceCount === 1 ? "source" : "sources"}
-                  </span>
-                  <span>{formatWhen(plan.updatedAt)}</span>
-                </div>
-                {days.length > 0 ? (
-                  <div className="meta">
-                    {days.map((day) => (
-                      <Link key={day.dayIndex} className="chip" href={`/plans/${plan.id}/days/${day.dayIndex}`}>
-                        Day {day.dayIndex}
-                      </Link>
-                    ))}
-                  </div>
-                ) : null}
-                <div className="card-actions">
-                  <Link href={`/plans/${plan.id}`}>Open</Link>
-                  <DeletePlanButton planId={plan.id} />
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </>
+    <HomeScreen
+      plans={plans.map((plan) => ({
+        id: plan.id,
+        title: plan.title,
+        dayCount: plan.dayCount,
+        status: plan.status,
+        updatedAt: plan.updatedAt,
+        sectionId: plan.sectionId,
+        sourceCount: plan.sourceCount,
+        days: decks.filter((deck) => deck.planId === plan.id).map((deck) => ({ dayIndex: deck.dayIndex, title: deck.title })),
+      }))}
+      sections={sections.map((section) => ({ id: section.id, name: section.name }))}
+      jobs={jobs}
+      activeSection={sections.some((section) => section.id === activeSection) ? activeSection : null}
+      notice={query.notice && !query.notice.includes("<") ? query.notice.slice(0, 280) : null}
+    />
   );
 }

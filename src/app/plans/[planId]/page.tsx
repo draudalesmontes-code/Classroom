@@ -4,10 +4,12 @@ import { ContinueDecks } from "./continue-decks";
 import { OutlineDraft } from "./outline-draft";
 import { OutlineEditor } from "./outline-editor";
 import { DeletePlanButton } from "@/components/delete-plan";
+import { GenerationStages } from "@/components/generation-stages";
 import { SampleBanner } from "@/components/sample-banner";
 import { SignedOut } from "@/components/signed-out";
 import { aiStatus } from "@/lib/ai";
-import { getPlan, listDecks, listOutline, listSources, markReadyIfComplete } from "@/lib/data";
+import { getPlan, listDecks, listJobs, listOutline, listSources, markReadyIfComplete } from "@/lib/data";
+import { describeStages } from "@/lib/home";
 import { isUuid } from "@/lib/ids";
 import { httpsHref } from "@/lib/notes";
 import { statusLabel } from "@/lib/labels";
@@ -22,15 +24,30 @@ export default async function PlanPage({ params }: { params: Promise<{ planId: s
   if (!plan) notFound();
   const healed = plan.status === "generating" || plan.status === "error" ? await markReadyIfComplete(session.teacher.id, planId) : false;
   const status = healed ? "ready" : plan.status;
-  const [sources, outline, decks] = await Promise.all([
+  const [sources, outline, decks, jobs] = await Promise.all([
     listSources(session.teacher.id, planId),
     listOutline(session.teacher.id, planId),
     listDecks(session.teacher.id, planId),
+    listJobs(session.teacher.id),
   ]);
+  const stages = (
+    <GenerationStages
+      stages={describeStages({
+        status,
+        dayCount: plan.dayCount,
+        jobs: jobs.filter((job) => job.planId === planId),
+      })}
+    />
+  );
   const ai = aiStatus();
 
   if (status === "draft" || status === "outlining" || (status === "error" && outline.length === 0 && decks.length === 0)) {
-    return <OutlineDraft planId={planId} initialError={status === "error" ? plan.error : null} />;
+    return (
+      <>
+        {stages}
+        <OutlineDraft planId={planId} initialError={status === "error" ? plan.error : null} />
+      </>
+    );
   }
 
   if (status === "outline") {
@@ -67,6 +84,7 @@ export default async function PlanPage({ params }: { params: Promise<{ planId: s
         </div>
         <DeletePlanButton planId={planId} label="Remove plan" />
       </div>
+      {status === "generating" ? stages : null}
       {plan.error && status === "error" ? (
         <p className="alert" role="alert">
           {plan.error}
