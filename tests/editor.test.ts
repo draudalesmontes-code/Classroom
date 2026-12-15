@@ -12,8 +12,8 @@ import {
   orderPicks,
   suggestImageDescription,
 } from "../src/lib/editor/images";
-import { sampleDeck } from "../src/lib/editor/sample-deck";
-import { describeAnimations, resolveTargets } from "../src/lib/editor/targets";
+import { recapProposal, sampleDeck } from "../src/lib/editor/sample-deck";
+import { animationTargets, describeAnimations, resolveTargets } from "../src/lib/editor/targets";
 import { textElements, type Selection } from "../src/lib/editor/types";
 import { emptyLessonContext } from "../src/lib/lesson-context";
 import { openAiRequestError, publicError } from "../src/lib/errors";
@@ -26,7 +26,15 @@ const mock = new SampleLessonProvider();
 test("animation labels only count elements with steps", () => {
   const { targets } = resolveTargets(sampleDeck(), none, "s4", "Animate");
   const label = (prompt: string) =>
-    describeAnimations(targets, [{ slideId: "s4", steps: parseAnimationRequest(prompt, targets[0].elements) }]);
+    describeAnimations(targets, [
+      { slideId: "s4", steps: parseAnimationRequest(prompt, targets[0].elements) },
+    ]);
+  const steps = parseAnimationRequest("make the bullets bounce in", targets[0].elements);
+  const animated = animationTargets(targets, [{ slideId: "s4", steps }]);
+  assert.deepEqual(
+    animated[0].elements.map((e) => e.id),
+    ["b0", "b1", "b2"],
+  );
   assert.equal(label("fade title and bullets"), "Will edit: slide 4 (title, 3 bullets)");
   assert.equal(label("fade title, bullets and image"), "Will edit: slide 4 (title, 3 bullets, 1 image)");
 });
@@ -290,4 +298,24 @@ test("chat previews a named slide, respects explicit selections and skips locks"
   deck.slides[2]!.locked = true;
   assert.equal(select("Shorten slide 3").note, "1 locked slide skipped");
   assert.ok(select("Edit slide 18").disabled);
+});
+
+test("chat and Generate with AI cite an existing deck source for every inserted bullet", async () => {
+  const deck = sampleDeck();
+  const input = editorRequest(deck, none, "s6", null, "Add a recap slide");
+  const chat = await mock.chatEdit(input);
+  assert.equal(chat.kind, "add_slide");
+  const generated = await mock.generateSlide(input);
+  for (const slide of [chat.slide, generated, recapProposal.slide]) {
+    const bullets = slide.elements.filter((e) => e.kind === "bullet");
+    assert.ok(bullets.length);
+    for (const bullet of bullets) {
+      const citation = slide.citations.find(
+        (c) => c.target === "bullet" && c.targetIndex === bullet.position - 1,
+      );
+      assert.ok(citation);
+      assert.equal(citation.chunkId, deck.slides[5].citations[0].chunkId);
+      assert.equal(bullet.text, citation.claim + " [2]");
+    }
+  }
 });

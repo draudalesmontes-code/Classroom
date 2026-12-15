@@ -22,13 +22,22 @@ export function describeTarget(target: Target) {
   return "slide " + (target.position + 1) + " (" + (detail || "no steps") + ")";
 }
 
-export function describeAnimations(targets: Target[], animations: { slideId: string; steps: AnimationStep[] }[]) {
-  const descriptions = targets.map((target) => {
+export function animationTargets(
+  targets: Target[],
+  animations: { slideId: string; steps: AnimationStep[] }[],
+) {
+  return targets.map((target) => {
     const steps = animations.find((a) => a.slideId === target.slideId)?.steps ?? [];
     const elements = target.elements.filter((e) => steps.some((step) => step.elementId === e.id));
-    return describeTarget({ ...target, elements });
+    return { ...target, elements, range: elements.length ? target.range : undefined };
   });
-  return "Will edit: " + descriptions.join(", ");
+}
+
+export function describeAnimations(
+  targets: Target[],
+  animations: { slideId: string; steps: AnimationStep[] }[],
+) {
+  return "Will edit: " + animationTargets(targets, animations).map(describeTarget).join(", ");
 }
 
 export function resolveTargets(

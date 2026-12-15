@@ -5,11 +5,12 @@ import { Slide } from "@/components/editor/slide";
 import { Presenter } from "@/components/editor/presenter";
 import { history, push, redo, undo, type History } from "@/lib/editor/history";
 import { applyProposal, chatSelection, type Proposal } from "@/lib/editor/chat";
+import { deckSources } from "@/lib/editor/citations";
 import { recapProposal } from "@/lib/editor/sample-deck";
 import { imageAction, withImage } from "@/lib/editor/images";
-import { resolveTargets } from "@/lib/editor/targets";
+import { animationTargets, resolveTargets } from "@/lib/editor/targets";
 import { textElements, type EditorDeck, type EditorSlide, type Selection } from "@/lib/editor/types";
-import type { AnimationStep } from "@/lib/editor/animations";
+import { parseAnimationRequest, type AnimationStep } from "@/lib/editor/animations";
 import { httpsHref } from "@/lib/notes";
 import { LocalStore, SupabaseStore, type EditorStore } from "./store";
 import type { Route } from "./editor-actions";
@@ -85,20 +86,36 @@ export function DeckEditor({ initial, route, left, start = 0, seeded = false, st
     mode === "chat" && draft?.kind === "edit" && actionSelection !== selection
       ? (deck.slides.find((s) => s.id === (scope.targets[0]?.slideId ?? scope.skippedLocked[0])) ?? slide)
       : slide;
-  const target = scope.targets.find((t) => t.slideId === shown.id);
+  const [animationDraft, setAnimations] = useState<{ slideId: string; steps: AnimationStep[] }[]>();
+  const bounce = state === "animate-unsupported" ? "make the bullets bounce in" : "";
+  const animations =
+    animationDraft ??
+    (mode === "animate"
+      ? scope.targets.map((t) => {
+          const steps = deck.slides[t.position].animations.filter((s) =>
+            t.elements.some((e) => e.id === s.elementId),
+          );
+          const defaults = t.elements.filter((e) => e.kind !== "image" || selection.kind === "elements");
+          return {
+            slideId: t.slideId,
+            steps: steps.length ? steps : parseAnimationRequest(bounce || "fade", defaults),
+          };
+        })
+      : []);
+  const targets =
+    mode === "animate"
+      ? animationTargets(scope.targets, animations)
+      : draft?.kind === "edit"
+        ? draft.targets
+        : scope.targets;
+  const target = targets.find((t) => t.slideId === shown.id);
   const canvasTarget =
-    mode === "chat"
-      ? draft?.kind === "edit"
-        ? draft.targets.find((t) => t.slideId === shown.id)?.elements
-        : undefined
+    mode === "generate" || (mode === "chat" && draft?.kind !== "edit") || !mode
+      ? undefined
       : mode === "add-image"
-        ? target?.elements.filter((e) => e.kind === "image")
-        : mode
-          ? target?.elements
-          : undefined;
-  const sources = [
-    ...new Map(deck.slides.flatMap((s) => s.citations.map((c) => [c.chunkId, c] as const))).values(),
-  ];
+        ? target && shown.elements.filter((e) => e.kind === "image")
+        : target?.elements;
+  const sources = deckSources(deck);
   const allowanceKey = "homeroom:images:" + new Date().toISOString().slice(0, 7);
   useEffect(() => {
     const loaded = store.load();
@@ -116,6 +133,7 @@ export function DeckEditor({ initial, route, left, start = 0, seeded = false, st
     setDraft(undefined);
     setPending(undefined);
     setChatPrompt("");
+    setAnimations(undefined);
     setMode(undefined);
     setMenu(undefined);
     setPreview(undefined);
@@ -197,6 +215,7 @@ export function DeckEditor({ initial, route, left, start = 0, seeded = false, st
       go(scope.targets[0].position);
     if (next === "add-image" && selection.kind !== "slides" && !imageSelected) select(none);
     if (next === "generate" || (imageSelected && next !== "animate" && next !== "add-image")) select(none);
+    setAnimations(undefined);
     setMode(next);
   }
   function exit() {
@@ -284,7 +303,9 @@ export function DeckEditor({ initial, route, left, start = 0, seeded = false, st
             Lesson context
             <Icon name="chevron" size={14} />
           </button>
-          {menu === "context" && <div className="menu context-info">{context || "No lesson context yet."}</div>}
+          {menu === "context" && (
+            <div className="menu context-info">{context || "No lesson context yet."}</div>
+          )}
           <span className="status" role="status">
             {!pending && status === "Saved" && <Icon name="check" size={16} />}
             {pending ? "Unsaved preview" : status}
@@ -474,6 +495,7 @@ export function DeckEditor({ initial, route, left, start = 0, seeded = false, st
                   preview
                     ? undefined
                     : {
+                        panelOpen: !!mode,
                         selection,
                         select,
                         edit: (id, text) => {
@@ -565,6 +587,9 @@ export function DeckEditor({ initial, route, left, start = 0, seeded = false, st
       </div>
       {mode && (
         <Panel
+          key={mode}
+          animations={animations}
+          setAnimations={setAnimations}
           mode={mode}
           deck={deck}
           slide={slide}

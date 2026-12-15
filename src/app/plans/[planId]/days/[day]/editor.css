@@ -310,7 +310,7 @@
   & .editable .image .box {
     cursor: pointer;
   }
-  & .editable .element:hover {
+  & .editable:not(.panel-open) .element:hover {
     outline: 2px solid var(--sn-accentshadow);
     outline-offset: 4px;
   }
@@ -319,8 +319,8 @@
     outline: 2px solid var(--sn-accent);
     outline-offset: 4px;
   }
-  & .chosen:after,
-  & .chosen:before {
+  & .chosen .box:after,
+  & .chosen .box:before {
     content: "";
     position: absolute;
     top: -8px;
@@ -331,7 +331,7 @@
     height: 6px;
     border-radius: 2px;
   }
-  & .chosen:after {
+  & .chosen .box:after {
     top: auto;
     left: auto;
     right: -8px;
@@ -716,10 +716,10 @@
     margin-bottom: max(21px, 2.4cqw);
   }
   & .bullet {
-    margin-left: max(20px, 3cqw);
+    margin-left: calc(1.5cqw + 15px);
   }
   & .bullet:before {
-    left: min(-18px, -3cqw);
+    left: calc(-1.5cqw - 15px);
   }
   & .columns {
     gap: max(21px, 3.4cqw);
@@ -742,11 +742,6 @@
 }
 
 .editor {
-  & .editable .chosen.changing {
-    outline: 2px dashed var(--sn-primary);
-    outline-offset: 7px;
-    box-shadow: 0 0 0 2px var(--sn-accent);
-  }
   & .element:has(.badge) {
     margin-top: 32px;
   }

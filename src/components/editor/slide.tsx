@@ -25,6 +25,7 @@ type Controls = {
   edit: (id: string, text: string) => void;
   cite: (number: number) => void;
   sources: string[];
+  panelOpen: boolean;
   target?: string[];
   floating?: string;
   regenerate: () => void;
@@ -169,9 +170,9 @@ function Box({
       className={
         "element " +
         e.kind +
-        (chosen && (!c?.target || targeted) ? " chosen" : "") +
+        (chosen && !c?.panelOpen ? " chosen" : "") +
         (c?.target && !targeted ? " dim" : "") +
-        (targeted && c!.target!.length < slide.elements.length ? " changing" : "")
+        (targeted ? " changing" : "")
       }
       style={{ visibility: hidden ? "hidden" : undefined }}
     >
@@ -240,10 +241,7 @@ function Box({
         (c && markers.length
           ? markers.map((m, i) => cite(c.sources.indexOf(m.chunkId) + 1, i))
           : citations.map((token, i) => cite(Number(token.slice(1, -1)), i)))}
-      {targeted &&
-        slide.elements.find((item) => c?.target?.includes(item.id))?.id === e.id &&
-        c?.target &&
-        c.target.length < slide.elements.length && <span className="badge">Will change</span>}
+      {targeted && c?.target?.[0] === e.id && <span className="badge">Will change</span>}
       {chosen && !editing && c?.floating && (range || ids.at(-1) === e.id) && (
         <button
           className="primary floating"
@@ -261,7 +259,6 @@ function Box({
 }
 
 export function Slide({ slide, controls, play }: { slide: EditorSlide; controls?: Controls; play?: Play }) {
-  const whole = controls?.target?.length === slide.elements.length;
   const sheet = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const node = sheet.current!;
@@ -283,13 +280,20 @@ export function Slide({ slide, controls, play }: { slide: EditorSlide; controls?
     return () => observer.disconnect();
   }, [slide, controls?.target?.length, controls?.selection.kind]);
 
-  const box = (e: SlideElement) => <Box key={e.id} element={e} slide={slide} controls={controls} play={play} />;
+  const box = (e: SlideElement) => (
+    <Box key={e.id} element={e} slide={slide} controls={controls} play={play} />
+  );
   const body = slide.elements.filter((e) => e.kind === "body" || e.kind === "bullet");
   return (
     <div className="slide-size">
       <div
         ref={sheet}
-        className={"sheet" + (controls ? " editable" : "") + (whole ? " changing" : "") + (play ? " playing" : "")}
+        className={
+          "sheet" +
+          (controls ? " editable" : "") +
+          (controls?.panelOpen ? " panel-open" : "") +
+          (play ? " playing" : "")
+        }
         onClick={() => controls?.select({ kind: "none" })}
       >
         {play && slide.marked && (
@@ -320,7 +324,6 @@ export function Slide({ slide, controls, play }: { slide: EditorSlide; controls?
           {slide.elements.filter((e) => e.kind === "image").map(box)}
         </div>
       </div>
-      {whole && <span className="badge">Will change</span>}
     </div>
   );
 }

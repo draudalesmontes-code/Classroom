@@ -3,9 +3,9 @@ import { parseAnimationRequest } from "../editor/animations";
 import type { Proposal } from "../editor/chat";
 import { illustration } from "../editor/images";
 import { sampleImages } from "../editor/sample-deck";
-import { textElements } from "../editor/types";
+import { citedContent } from "../editor/citations";
 import { UserError } from "../errors";
-import type { EditorRequest } from "./editor-request";
+import { slideEvidence, type EditorRequest } from "./editor-request";
 import type { EditorProvider, ImageRequest } from "./types";
 
 function rewrite(text: string) {
@@ -40,10 +40,31 @@ export class MockEditor implements EditorProvider {
   async suggestAnimations({ targets, instruction }: EditorRequest) {
     return targets.map((t) => ({ slideId: t.slideId, steps: parseAnimationRequest(instruction, t.elements) }));
   }
-  async generateSlide({ targets, instruction }: EditorRequest) {
+  async generateSlide(input: EditorRequest) {
+    const { targets, instruction } = input;
+    const { sources, sourceIds, references } = slideEvidence(input);
     const target = targets.at(-1)!;
     const topic = target.elements.find((e) => e.kind === "title")?.text || instruction;
-    const bullets = target.elements.filter((e) => e.kind === "bullet").map((e) => rewrite(e.text));
+    const bullets = target.elements
+      .filter((e) => e.kind === "bullet")
+      .flatMap((e) => {
+        const claim = e.text.replace(/\[\d+\]/g, "").trim();
+        const sourceIndex = references.findIndex(
+          ({ slideId, citation }) =>
+            slideId === target.slideId &&
+            citation.target === "bullet" &&
+            citation.targetIndex === e.position - 1,
+        );
+        return sourceIndex < 0 ? [] : [{ text: rewrite(claim), sourceIndex }];
+      });
+    if (!bullets.length) {
+      if (!sources.length) throw new UserError("Add a source before generating a slide.");
+      const sourceIndex = Math.max(
+        0,
+        references.findIndex((r) => r.slideId === target.slideId),
+      );
+      bullets.push({ text: rewrite(sources[sourceIndex].claim), sourceIndex });
+    }
     const hash = createHash("sha256")
       .update(JSON.stringify([targets, instruction]))
       .digest("hex");
@@ -58,9 +79,8 @@ export class MockEditor implements EditorProvider {
       id,
       position: target.position + 1,
       locked: false,
-      elements: textElements("Recap: " + topic, bullets.length ? bullets : [instruction]),
+      ...citedContent("Recap: " + topic, bullets, sources, sourceIds),
       notes: "",
-      citations: [],
       animations: [],
     };
   }

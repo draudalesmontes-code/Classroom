@@ -1,3 +1,4 @@
+import { citedContent, deckSources } from "./citations";
 import { imageSourceLine } from "./images";
 import { textElements, type EditorDeck, type ImagePick } from "./types";
 
@@ -136,6 +137,7 @@ export function sampleSeed(deckId: string, slideIds: string[], chunkIds: string[
   return { deck, plan: { title: deck.title, dayCount: 1, sources } };
 }
 
+const sources = deckSources(sampleDeck());
 export const recapProposal = {
   kind: "add_slide" as const,
   afterPosition: 5,
@@ -143,13 +145,17 @@ export const recapProposal = {
     id: "demo-recap",
     position: 6,
     locked: false,
-    elements: textElements("Recap: From light to stored energy", [
-      "Chlorophyll captures light in the thylakoids.",
-      "Splitting water releases oxygen.",
-      "ATP and NADPH help power sugar production.",
-    ]),
+    ...citedContent(
+      "Recap: From light to stored energy",
+      [
+        "Chlorophyll captures light in the thylakoids.",
+        "Splitting water releases oxygen.",
+        "ATP and NADPH help power sugar production.",
+      ].map((text) => ({ text, sourceIndex: 1 })),
+      sources,
+      sources.map((c) => c.chunkId),
+    ),
     notes: "",
-    citations: [],
     animations: [],
   },
 };

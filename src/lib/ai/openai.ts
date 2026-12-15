@@ -20,9 +20,9 @@ import type {
 } from "./types";
 import { LIMITS } from "../limits";
 
-import type { EditorRequest } from "./editor-request";
+import { slideEvidence, type EditorRequest } from "./editor-request";
 import type { Proposal } from "../editor/chat";
-import { textElements } from "../editor/types";
+import { citedContent } from "../editor/citations";
 import { SUPPORTED_EFFECTS } from "../editor/animations";
 import { illustration } from "../editor/images";
 import { searchImages } from "./image-search";
@@ -128,21 +128,26 @@ export class OpenAILessonProvider implements LessonProvider {
   }
 
   async generateSlide(input: EditorRequest) {
+    const { sources, sourceIds } = slideEvidence(input);
+    if (!sources.length) throw new UserError("Add a source before generating a slide.");
     const draft = await this.complete(
       "generateSlide",
       "new_slide",
-      z.object({ title: z.string(), bullets: z.array(z.string()), notes: z.string() }),
-      "Write one new lesson slide based on the targets and instruction. Respect the source policy. Never invent citations.",
-      JSON.stringify(input),
+      z.object({
+        title: z.string(),
+        bullets: z.array(z.object({ text: z.string(), sourceIndex: z.number().int() })).min(1),
+        notes: z.string(),
+      }),
+      "Write one new lesson slide based on the targets and instruction. Respect the source policy. Support every bullet with a supplied claim and return its sourceIndex. Omit inline citation numbers.",
+      JSON.stringify({ ...input, claims: sources.map(({ claim }, sourceIndex) => ({ claim, sourceIndex })) }),
       2000,
     );
     return {
       id: crypto.randomUUID(),
       position: input.targets.at(-1)!.position + 1,
       locked: false,
-      elements: textElements(draft.title, draft.bullets),
+      ...citedContent(draft.title, draft.bullets, sources, sourceIds),
       notes: draft.notes,
-      citations: [],
       animations: [],
     };
   }

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Icon } from "@/components/icon";
 import { Steps } from "@/components/editor/steps";
 import { Picture } from "@/components/editor/slide";
-import { effectNotice, parseAnimationRequest, type AnimationStep } from "@/lib/editor/animations";
+import { effectNotice, type AnimationStep } from "@/lib/editor/animations";
 import { proposalText, type Proposal } from "@/lib/editor/chat";
 import {
   imageAction,
@@ -30,6 +30,8 @@ export function Panel({
   deck,
   slide,
   selection,
+  animations,
+  setAnimations,
   onPrompt,
   route,
   left,
@@ -50,6 +52,8 @@ export function Panel({
   deck: EditorDeck;
   slide: EditorSlide;
   selection: Selection;
+  animations: { slideId: string; steps: AnimationStep[] }[];
+  setAnimations: (next: typeof animations) => void;
   onPrompt: (prompt: string) => void;
   route?: Route;
   left: number;
@@ -79,21 +83,11 @@ export function Panel({
 
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(effectNotice(bounce));
-  const [animations, setAnimations] = useState(() =>
-    scope.targets.map((t) => {
-      const steps = deck.slides[t.position].animations.filter((s) => t.elements.some((e) => e.id === s.elementId));
-      const defaults = t.elements.filter((e) => e.kind !== "image" || selection.kind === "elements");
-      return {
-        slideId: t.slideId,
-        steps: steps.length ? steps : parseAnimationRequest(bounce || "fade", defaults),
-      };
-    }),
-  );
   const willEdit = scope.disabled
     ? scope.willEdit
     : image
       ? scope.targets.map((t) => imageAction(deck.slides[t.position]).line).join(" · ")
-      : mode === "animate" && selection.kind !== "elements" && selection.kind !== "text"
+      : mode === "animate"
         ? describeAnimations(scope.targets, animations)
         : scope.willEdit;
   function change(fn: (s: EditorSlide) => EditorSlide) {
@@ -155,9 +149,13 @@ export function Panel({
           <Icon name="x" />
         </button>
       </div>
-      {mode !== "chat" && (
+      {mode !== "chat" && !(mode === "generate" && draft) && (
         <div className="scope">
-          <strong>{willEdit}</strong>
+          <strong>
+            {mode === "generate" && !scope.disabled
+              ? "Will add: new slide after slide " + (slide.position + 1)
+              : willEdit}
+          </strong>
           {selection.kind === "none" && <small>Applies to the current slide.</small>}
           {!!scope.note && <p>Skipped (locked) · {scope.note}</p>}
           <button disabled={busy} onClick={close}>
@@ -190,7 +188,14 @@ export function Panel({
                         {draft.slide.elements
                           .filter((e) => e.kind === "bullet" || e.kind === "body")
                           .map((e) => (
-                            <li key={e.id}>{e.text}</li>
+                            <li key={e.id}>
+                              {e.text.replace(/\[\d+\]/g, "").trimEnd()}
+                              {e.text.match(/\[\d+\]/g)?.map((token, i) => (
+                                <sup className="citation" key={i}>
+                                  {token}
+                                </sup>
+                              ))}
+                            </li>
                           ))}
                       </ul>
                     </div>
@@ -262,7 +267,7 @@ export function Panel({
             {busy
               ? "Working…"
               : image
-                ? title
+                ? "Search"
                 : mode === "animate"
                   ? scope.label
                   : mode === "chat"
