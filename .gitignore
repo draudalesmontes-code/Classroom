@@ -1,0 +1,11 @@
+node_modules
+.next
+.pglite
+out
+*.log
+.env
+.env.*
+.DS_Store
+tsconfig.tsbuildinfo
+playwright-report
+test-results
