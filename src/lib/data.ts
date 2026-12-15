@@ -2,6 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { UserError } from "./errors";
+import { isLessonContextEmpty, lessonContextSchema, type LessonContext } from "./lesson-context";
 import type { OutlineInput, SlideInput } from "./forms";
 import { asNumber, asStrings } from "./labels";
 import { createClient } from "./supabase/server";
@@ -633,6 +634,53 @@ export async function noteStage(
 export async function createBlankPlan(userId: string, title: string, dayCount: number, kind: "deck" | "week"): Promise<string> {
   const supabase = await userClient(userId);
   return call<string>(supabase, "create_blank_plan", { p_title: title, p_days: dayCount, p_kind: kind });
+}
+
+export async function saveLessonContext(userId: string, planId: string, context: LessonContext): Promise<void> {
+  const parsed = lessonContextSchema.safeParse(context);
+  if (!parsed.success || isLessonContextEmpty(parsed.data)) throw new UserError("Check the lesson context and try again.");
+  const supabase = await userClient(userId);
+  const { data, error } = await supabase.from("plans").update({ lesson_context: parsed.data }).eq("id", planId).select("id");
+  if (error || !Array.isArray(data) || data.length === 0) throw new UserError("Couldn't save the lesson context.");
+}
+
+export async function storeContextFiles(
+  userId: string,
+  planId: string,
+  files: File[],
+): Promise<{ name: string; storagePath: string }[]> {
+  if (files.length === 0) return [];
+  const supabase = await userClient(userId);
+  const stored: { name: string; storagePath: string }[] = [];
+  try {
+    for (let index = 0; index < files.length; index += 1) {
+      const file = files[index]!;
+      const base = file.name.split(/[/\\]/).pop() || "upload";
+      const name = base.replace(/[^\w.\- ()]+/g, "").slice(0, 80) || "upload";
+      const storagePath = `${userId}/${planId}/context-${index}-${name}`;
+      const { error } = await supabase.storage.from("sources").upload(storagePath, new Uint8Array(await file.arrayBuffer()), {
+        contentType: file.type || "application/octet-stream",
+        upsert: false,
+      });
+      if (error) {
+        if (/bucket not found|not found/i.test(error.message)) {
+          throw new UserError("The private sources bucket is missing. Create it in Supabase Storage before uploading files.");
+        }
+        throw new UserError("That file couldn't be stored. Try again.");
+      }
+      stored.push({ name, storagePath });
+    }
+    return stored;
+  } catch (error) {
+    if (stored.length > 0) await supabase.storage.from("sources").remove(stored.map((item) => item.storagePath));
+    throw error;
+  }
+}
+
+export async function removeStoredFiles(userId: string, paths: string[]): Promise<void> {
+  if (paths.length === 0) return;
+  const supabase = await userClient(userId);
+  await supabase.storage.from("sources").remove(paths);
 }
 
 export async function logUsage(userId: string, planId: string, event: UsageEvent): Promise<void> {

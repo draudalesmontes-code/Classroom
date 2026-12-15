@@ -1,11 +1,17 @@
 import type { Metadata } from "next";
+import { Nunito } from "next/font/google";
+import { headers } from "next/headers";
 import Link from "next/link";
-import "@fontsource/fraunces/latin-600.css";
-import "@fontsource/source-sans-3/latin-400.css";
-import "@fontsource/source-sans-3/latin-600.css";
 import { signOut } from "@/app/login/actions";
 import { teacherContext } from "@/lib/teacher";
+import "./theme.css";
 import "./globals.css";
+
+const nunito = Nunito({
+  subsets: ["latin"],
+  weight: ["400", "600", "700", "800", "900"],
+  display: "swap",
+});
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -18,12 +24,15 @@ export const metadata: Metadata = {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const session = await teacherContext();
   const name = session.ok ? session.teacher.name : "Signed out";
+  const path = (await headers()).get("x-homeroom-path") ?? "";
+  const home = path === "/";
   return (
     <html lang="en">
-      <body>
+      <body className={nunito.className}>
         <a className="skip" href="#main">
           Skip to content
         </a>
+        {home ? null : (
         <header className="topbar">
           <Link href="/" className="wordmark">
             Home<span>room</span>
@@ -44,10 +53,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             ) : null}
           </div>
         </header>
-        <div className="content" id="main">
+        )}
+        <div className={home ? "home-root" : "content"} id="main">
           {children}
         </div>
-        <p className="foot">No third-party analytics.</p>
+        {home ? null : <p className="foot">No third-party analytics.</p>}
       </body>
     </html>
   );

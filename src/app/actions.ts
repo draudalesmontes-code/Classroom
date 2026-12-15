@@ -4,11 +4,25 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { approveOutline, persistOutline, startOutline, writeDay } from "@/lib/generate";
 import { blankDayCount, blankDestination, blankPlanTitle } from "@/lib/blank";
-import { countPlans, createBlankPlan, createSection, deletePlan, getPlan, listSections, noteStage, setPlanSection, updateSlide } from "@/lib/data";
+import {
+  countPlans,
+  createBlankPlan,
+  createSection,
+  deletePlan,
+  getPlan,
+  listSections,
+  noteStage,
+  removeStoredFiles,
+  saveLessonContext,
+  setPlanSection,
+  storeContextFiles,
+  updateSlide,
+} from "@/lib/data";
 import { publicError, UserError } from "@/lib/errors";
 import { normalizeSlide, type OutlineInput, type SlideInput } from "@/lib/forms";
 import { parseTeachingField } from "@/lib/home";
 import { isUuid } from "@/lib/ids";
+import { emptyLessonContext, isLessonContextEmpty, lessonContextFromForm, type LessonContext } from "@/lib/lesson-context";
 import { LIMITS } from "@/lib/limits";
 import { ingestPlan } from "@/lib/sources/ingest";
 import { SAMPLE_LESSON_TEXT, SAMPLE_LESSON_TITLE } from "@/lib/sources/sample-lesson";
@@ -19,6 +33,8 @@ export type ActionResult<T extends object = object> = (T & { ok: true }) | { ok:
 export async function createPlan(formData: FormData): Promise<ActionResult<{ planId: string }>> {
   const session = await teacherContext();
   if (!session.ok) return { ok: false, error: sessionMessage() };
+  const context = lessonContextFromForm(formData, { prefix: "more" });
+  if (!context.ok) return { ok: false, error: context.error };
   try {
     applyTeachingField(formData);
     const sectionId = String(formData.get("sectionId") ?? "").trim();
@@ -30,6 +46,14 @@ export async function createPlan(formData: FormData): Promise<ActionResult<{ pla
     const planId = await ingestPlan(session.teacher.id, formData);
     await noteStage(session.teacher.id, planId, "sources", "done");
     if (sectionId) await setPlanSection(session.teacher.id, planId, sectionId);
+    if (context.value) {
+      try {
+        await saveLessonContext(session.teacher.id, planId, context.value);
+      } catch (error) {
+        await deletePlan(session.teacher.id, planId);
+        throw error;
+      }
+    }
     revalidatePath("/");
     return { ok: true, planId };
   } catch (error) {
@@ -77,6 +101,16 @@ export async function buildBlank(formData: FormData): Promise<ActionResult<{ pla
   const kind = formData.get("kind") === "week" ? "week" : "deck";
   const dayCount = kind === "deck" ? 1 : blankDayCount(formData.get("days"));
   if (!dayCount) return { ok: false, error: "Choose between 1 and 5 days." };
+  const skip = formData.get("skip") === "1";
+  const files = skip ? [] : attachedFiles(formData, "contextFiles");
+  const fileError = contextFileError(files);
+  if (fileError) return { ok: false, error: fileError };
+  let context: LessonContext | null = null;
+  if (!skip) {
+    const parsed = lessonContextFromForm(formData, { dayCount: kind === "week" ? dayCount : null });
+    if (!parsed.ok) return { ok: false, error: parsed.error };
+    context = parsed.value;
+  }
   try {
     const sectionId = String(formData.get("sectionId") ?? "").trim();
     if (sectionId) {
@@ -87,18 +121,43 @@ export async function buildBlank(formData: FormData): Promise<ActionResult<{ pla
     if ((await countPlans(session.teacher.id)) >= LIMITS.maxPlans) {
       return { ok: false, error: "This shelf already has 40 plans. Remove one from the home screen before adding another." };
     }
-    const planId = await createBlankPlan(
-      session.teacher.id,
-      blankPlanTitle(kind, String(formData.get("teaching") ?? "")),
-      dayCount,
-      kind,
-    );
-    if (sectionId) await setPlanSection(session.teacher.id, planId, sectionId);
+    const teaching = String(formData.get("teaching") ?? "");
+    const planId = await createBlankPlan(session.teacher.id, context?.topic ?? blankPlanTitle(kind, teaching), dayCount, kind);
+    const uploaded: string[] = [];
+    try {
+      if (sectionId) await setPlanSection(session.teacher.id, planId, sectionId);
+      if (files.length > 0) {
+        const stored = await storeContextFiles(session.teacher.id, planId, files);
+        uploaded.push(...stored.map((file) => file.storagePath));
+        const withFiles = { ...(context ?? emptyLessonContext()), sourceFiles: stored };
+        context = isLessonContextEmpty(withFiles) ? null : withFiles;
+      }
+      if (context) await saveLessonContext(session.teacher.id, planId, context);
+    } catch (error) {
+      if (uploaded.length > 0) await removeStoredFiles(session.teacher.id, uploaded);
+      await deletePlan(session.teacher.id, planId);
+      throw error;
+    }
     revalidatePath("/");
     return { ok: true, planId, href: blankDestination(planId, kind) };
   } catch (error) {
     return { ok: false, error: publicError(error) };
   }
+}
+
+function attachedFiles(formData: FormData, name: string): File[] {
+  return formData.getAll(name).filter((item): item is File => item instanceof File && item.size > 0 && item.name.trim() !== "");
+}
+
+function contextFileError(files: File[]): string | null {
+  if (files.length > LIMITS.maxFiles) return "Attach up to 2 files.";
+  for (const file of files) {
+    if (file.size > LIMITS.maxFileBytes) return `${file.name} is larger than 8 MB.`;
+    const lower = file.name.toLowerCase();
+    const allowed = lower.endsWith(".pdf") || lower.endsWith(".txt") || file.type === "application/pdf" || file.type === "text/plain";
+    if (!allowed) return "Attach a PDF or a text file.";
+  }
+  return null;
 }
 
 function isNextRedirect(error: unknown): boolean {

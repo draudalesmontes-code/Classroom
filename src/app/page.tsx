@@ -35,6 +35,7 @@ export default async function HomePage({
       jobs={jobs}
       activeSection={sections.some((section) => section.id === activeSection) ? activeSection : null}
       notice={query.notice && !query.notice.includes("<") ? query.notice.slice(0, 280) : null}
+      teacherName={session.teacher.name}
     />
   );
 }

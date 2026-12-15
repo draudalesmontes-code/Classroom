@@ -6,17 +6,23 @@ function isPublic(pathname: string): boolean {
   return pathname === "/login" || pathname.startsWith("/auth/");
 }
 
+function continueWith(request: NextRequest): NextResponse {
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-homeroom-path", request.nextUrl.pathname);
+  return NextResponse.next({ request: { headers: requestHeaders } });
+}
+
 export async function updateSession(request: NextRequest) {
   const env = supabaseEnv();
   const url = request.nextUrl.clone();
   if (!env) {
-    if (isPublic(url.pathname)) return NextResponse.next();
+    if (isPublic(url.pathname)) return continueWith(request);
     url.pathname = "/login";
     url.search = "?error=config";
     return NextResponse.redirect(url);
   }
 
-  let response = NextResponse.next({ request });
+  let response = continueWith(request);
   const supabase = createServerClient(env.url, env.anonKey, {
     cookies: {
       getAll() {
@@ -24,7 +30,7 @@ export async function updateSession(request: NextRequest) {
       },
       setAll(cookiesToSet) {
         for (const { name, value } of cookiesToSet) request.cookies.set(name, value);
-        response = NextResponse.next({ request });
+        response = continueWith(request);
         for (const { name, value, options } of cookiesToSet) response.cookies.set(name, value, options);
       },
     },

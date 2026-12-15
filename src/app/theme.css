@@ -1,0 +1,52 @@
+/* Sunny classroom, Garden palette. Later screens should reuse these --sn-* tokens. */
+:root {
+  --sn-bg: #fbf4e4;
+  --sn-bgimage: radial-gradient(circle at 8% 0%, #dce6d0 0%, rgba(220, 230, 208, 0) 40%),
+    radial-gradient(circle at 100% 10%, #f3dccb 0%, rgba(243, 220, 203, 0) 36%);
+  --sn-surface: #fffdf8;
+  --sn-soft: #eef2e6;
+  --sn-ink: #2b2a22;
+  --sn-muted: #5c5a4c;
+  --sn-bgink: #2b2a22;
+  --sn-bgmuted: #5c5a4c;
+  --sn-primary: #a8462a;
+  --sn-primaryink: #ffffff;
+  --sn-primarydeep: #7e321c;
+  --sn-primaryshadow: 0 5px 0 #7e321c, 0 12px 22px rgba(168, 70, 42, 0.25);
+  --sn-accent: #3f6244;
+  --sn-accentink: #345439;
+  --sn-accentsoft: #e1ead8;
+  --sn-accentshadow: #bdd0b0;
+  --sn-accentdeep: #c9d8bc;
+  --sn-side: #b7c9a8;
+  --sn-sideink: #1f3322;
+  --sn-sidemuted: #33492f;
+  --sn-sideactive: #fffdf8;
+  --sn-sideshadow: rgba(40, 70, 40, 0.22);
+  --sn-sideicon: #fffdf8;
+  --sn-sidecount: rgba(255, 253, 248, 0.75);
+  --sn-sidedash: #4f6b4a;
+  --sn-sidenew: rgba(255, 253, 248, 0.4);
+  --sn-sidedeco: rgba(255, 253, 248, 0.35);
+  --sn-icon1: #e1ead8;
+  --sn-icon2: #f3d3c4;
+  --sn-icon3: #fbf4e4;
+  --sn-segbg: #e6eddd;
+  --sn-segon: #c9d8bc;
+  --sn-segonink: #1f3322;
+  --sn-segshadow: #9db48f;
+  --sn-border: #cfc6ae;
+  --sn-input: #fffdf8;
+  --sn-attach: #dce6d0;
+  --sn-attachshadow: #b7c9a8;
+  --sn-step1: #c9d8bc;
+  --sn-step2: #ebb39c;
+  --sn-step3: #f1e4c8;
+  --sn-stepink: #1f3322;
+  --sn-cardshadow: 0 6px 0 rgba(60, 80, 50, 0.08), 0 14px 28px rgba(60, 80, 50, 0.14);
+  --sn-boxshadow: 0 8px 0 #e2dcc6, 0 20px 40px rgba(60, 80, 50, 0.14);
+  --sn-radius: 22px;
+  --sn-radius-card: 24px;
+  --sn-radius-box: 30px;
+  color-scheme: light;
+}
