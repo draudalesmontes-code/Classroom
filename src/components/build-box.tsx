@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { buildBlank, createPlan, trySampleLesson } from "@/app/actions";
 import { GenerationStages } from "@/components/generation-stages";
+import { GenerationProgress } from "@/components/generation-progress";
 import { Icon } from "@/components/icon";
 import { LessonFields } from "@/components/lesson-fields";
 import { pendingStages } from "@/lib/home";
@@ -216,7 +217,12 @@ export function BuildBox({
             {error}
           </p>
         ) : null}
-        {pending === "ai" ? <GenerationStages stages={pendingStages(dayCount)} /> : null}
+        {pending === "ai" ? (
+          <>
+            <GenerationProgress label="Drafting your outline…" estimateSeconds={20} overtimeLabel="Almost done—wrapping up your outline…" />
+            <GenerationStages stages={pendingStages(dayCount)} />
+          </>
+        ) : null}
         <div>
           <button className="more-toggle" type="button" aria-expanded={more} onClick={() => setMore((open) => !open)}>
             <span className={more ? "chevron open" : "chevron"}>

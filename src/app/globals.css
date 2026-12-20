@@ -822,18 +822,24 @@ textarea { min-height: 88px; resize: vertical; }
   border-radius: 999px;
 }
 
-.mini-deck { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; padding: 4px 2px 8px; }
+.mini-deck-label { margin: 16px 0 8px; font-size: 0.85rem; font-weight: 700; color: var(--sn-muted); }
+.mini-deck { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
 .mini-slide {
-  display: flex; flex-direction: column; gap: 6px; min-height: 110px; height: auto;
-  padding: 12px 14px; border-radius: 10px; background: var(--sn-surface); color: var(--sn-ink);
-  border: 2px solid var(--sn-accentshadow); font-family: Nunito, system-ui, sans-serif;
+  display: flex; flex-direction: column; gap: 6px; min-width: 0;
+  padding: 14px 16px; border: 1px solid var(--sn-border); border-radius: 12px;
+  background: var(--sn-surface, #fff);
 }
-.mini-slide:first-child { background: var(--sn-accentsoft); border-color: var(--sn-accent); }
-.mini-slide-number { font-size: 0.75rem; font-weight: 800; color: var(--sn-accentink); }
-.mini-slide-title {
-  font-size: 0.9rem; font-weight: 700; line-height: 1.45; color: var(--sn-ink);
-  white-space: normal; overflow-wrap: anywhere;
-}
+.mini-slide.is-cover { background: var(--sn-accentsoft); border-color: var(--sn-accent); border-left-width: 4px; }
+.mini-slide-kicker { font-size: 0.72rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--sn-accentink); }
+.mini-slide-heading { font-size: 0.98rem; font-weight: 700; line-height: 1.35; color: var(--sn-ink); overflow-wrap: anywhere; }
+.mini-slide-body { font-size: 0.9rem; font-weight: 400; line-height: 1.5; color: var(--sn-muted); overflow-wrap: anywhere; }
+.gen-progress { margin: 12px 0; padding: 14px 16px; border: 1px solid var(--sn-border); border-radius: 12px; background: var(--sn-surface, #fff); font-family: Nunito, sans-serif; }
+.gen-progress-head { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.gen-progress-label { font-weight: 700; color: var(--sn-ink); }
+.gen-progress-time { font-size: 0.85rem; color: var(--sn-muted); font-variant-numeric: tabular-nums; }
+.gen-progress-track { height: 8px; border-radius: 999px; background: var(--sn-accentsoft); overflow: hidden; }
+.gen-progress-fill { height: 100%; border-radius: 999px; background: var(--sn-accent); transition: width 250ms linear; }
+@media (prefers-reduced-motion: reduce) { .gen-progress-fill { transition: none; } }
 
 .lesson-textarea { width: 100%; min-height: 4.5rem; resize: vertical; font: inherit; font-family: var(--font-nunito, "Nunito"), sans-serif; }
 .attach-docs { margin: 0.75rem 0 1rem; padding: 0.9rem 1rem; border: 2px dashed var(--sn-border, #c9b98a); border-radius: 14px; background: var(--sn-input, #fffdf5); font-family: var(--font-nunito, "Nunito"), sans-serif; }

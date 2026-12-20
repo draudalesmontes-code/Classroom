@@ -6,6 +6,7 @@ import { approveOutlineAction, generateDay, saveOutlineAction } from "@/app/acti
 import { normalizeOutline, type OutlineInput } from "@/lib/forms";
 import { Icon } from "@/components/icon";
 import { SampleBanner } from "@/components/sample-banner";
+import { GenerationProgress } from "@/components/generation-progress";
 
 type Point = { key: string; text: string };
 type Day = { key: string; title: string; objectives: string; points: Point[] };
@@ -203,11 +204,15 @@ export function OutlineEditor({
                 onChange={(event) => updateDay(index, { objectives: event.target.value })}
               />
             </label>
+            <p className="mini-deck-label">Planned slides</p>
             <div className="mini-deck" aria-label={`Day ${index + 1} slide preview`}>
-              {previewSlides(day).map((slide, slideIndex) => (
-                <div key={slideIndex} className="mini-slide">
-                  <span className="mini-slide-number">{slideIndex + 1}</span>
-                  <span className="mini-slide-title">{slide}</span>
+              {previewSlides(day).map((slide, slideIndex, all) => (
+                <div key={slideIndex} className={slideIndex === 0 ? "mini-slide is-cover" : "mini-slide"}>
+                  <span className="mini-slide-kicker">
+                    {"Slide " + (slideIndex + 1) + (slideIndex === 0 ? " · Cover" : slideIndex === all.length - 1 ? " · Wrap-up" : "")}
+                  </span>
+                  <span className="mini-slide-heading">{slide.heading}</span>
+                  {slide.body ? <span className="mini-slide-body">{slide.body}</span> : null}
                 </div>
               ))}
             </div>
@@ -239,6 +244,13 @@ export function OutlineEditor({
         <p className="alert" role="alert">
           {error}
         </p>
+      ) : null}
+      {busy?.startsWith("Writing your slides") ? (
+        <GenerationProgress
+          label={"Writing your slides (" + dayCount + (dayCount === 1 ? " day" : " days") + ")…"}
+          estimateSeconds={25 * dayCount}
+          overtimeLabel="Almost done—wrapping up your slides…"
+        />
       ) : null}
       <div className="actions" aria-live="polite">
         <button
@@ -282,7 +294,19 @@ function move<T>(items: T[], index: number, direction: -1 | 1): T[] {
   return next;
 }
 
-function previewSlides(day: Day): string[] {
+type PreviewSlide = { heading: string; body: string };
+
+function splitPoint(text: string): PreviewSlide {
+  const match = text.match(/^([\s\S]+?[.!?])\s+([\s\S]+)$/);
+  if (!match) return { heading: text, body: "" };
+  return { heading: match[1].trim(), body: match[2].trim() };
+}
+
+function previewSlides(day: Day): PreviewSlide[] {
   const points = day.points.map((point) => point.text.trim()).filter(Boolean);
-  return [day.title.trim() || "Title slide", ...points.slice(0, 3), "Check for understanding"];
+  return [
+    { heading: day.title.trim() || "Title slide", body: "Opening title & lesson hook" },
+    ...points.slice(0, 3).map(splitPoint),
+    { heading: "Check for understanding", body: "Quick class wrap-up and exit check" },
+  ];
 }
