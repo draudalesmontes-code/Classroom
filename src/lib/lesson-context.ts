@@ -44,7 +44,7 @@ export const lessonContextSchema = z.object({
   dayCount: z.number().int().min(1).max(5).nullable(),
   sourceLinks: z.array(z.string().max(2000)).max(3),
   sourceFiles: z.array(z.object({ name: z.string().max(180), storagePath: z.string().max(500).nullable() })).max(2),
-  priorKnowledge: z.string().max(800).nullable(),
+  priorKnowledge: z.string().max(2000).nullable(),
   keyVocabulary: z.string().max(800).nullable(),
   curriculum: z.string().max(2000).nullable(),
   sourcePolicy: z.enum(["sources-only", "general-knowledge"]).nullable(),

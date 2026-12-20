@@ -1468,3 +1468,168 @@
   justify-content: flex-start;
   font-size: 13.5px;
 }
+
+/* Context & files drawer */
+.editor .context-drawer {
+  top: 16px;
+  right: 16px;
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  font-family: Nunito, sans-serif;
+  color: var(--sn-ink);
+}
+.editor .context-drawer .drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.editor .context-drawer h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 900;
+}
+.editor .context-drawer h3 {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 0 0 8px;
+  font-size: 0.98rem;
+  font-weight: 900;
+}
+.editor .context-drawer h3 small,
+.editor .context-drawer .muted,
+.editor .context-drawer .source-rows small {
+  color: var(--sn-muted);
+  font-weight: 700;
+}
+.editor .context-drawer .icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 2px solid var(--sn-border);
+  background: var(--sn-surface);
+  color: var(--sn-ink);
+  cursor: pointer;
+}
+.editor .context-drawer .regen-box {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--sn-accentsoft);
+  border: 2px solid var(--sn-border);
+}
+.editor .context-drawer .will-edit {
+  margin: 0;
+  display: grid;
+  gap: 2px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.editor .context-drawer .will-edit.blocked {
+  color: var(--sn-ink);
+}
+.editor .context-drawer .regen-box .gen-progress {
+  margin: 0;
+}
+.editor .context-drawer .source-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.editor .context-drawer .source-rows li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 2px solid var(--sn-border);
+  border-radius: 12px;
+  background: var(--sn-surface);
+}
+.editor .context-drawer .source-rows span {
+  display: grid;
+  min-width: 0;
+}
+.editor .context-drawer .source-rows b,
+.editor .context-drawer .source-rows small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.editor .context-drawer .file-drop {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px;
+  border: 2px dashed var(--sn-border);
+  border-radius: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.editor .context-drawer .file-drop input {
+  font: inherit;
+  max-width: 100%;
+}
+.editor .context-drawer .link-row {
+  display: flex;
+  gap: 8px;
+}
+.editor .context-drawer .link-row input,
+.editor .context-drawer textarea {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  padding: 9px 11px;
+  border: 2px solid var(--sn-border);
+  border-radius: 10px;
+  background: var(--sn-surface);
+  color: var(--sn-ink);
+}
+.editor .context-drawer textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  min-height: 110px;
+  margin-bottom: 8px;
+}
+.editor .context-drawer .drawer-error,
+.editor .context-drawer .drawer-done,
+.editor .context-drawer .drawer-working {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-weight: 700;
+  color: var(--sn-ink);
+  background: var(--sn-soft);
+  border: 2px solid var(--sn-border);
+}
+.editor .context-drawer .drawer-error {
+  border-color: #b42318;
+  color: #8a1c12;
+  background: #fff1ef;
+}
+.editor .context-drawer .lesson-summary summary {
+  cursor: pointer;
+  font-weight: 900;
+}
+.editor .context-drawer .lesson-summary p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.editor .regen-head .regen-count {
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: var(--sn-muted);
+}

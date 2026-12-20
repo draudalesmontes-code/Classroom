@@ -829,3 +829,74 @@ export async function loadPlanDocumentImages(userId: string, planId: string): Pr
   }
   return images;
 }
+
+/** Adds one file or link to an existing plan (Context & files). */
+export async function addPlanSource(
+  userId: string,
+  planId: string,
+  source: {
+    kind: SourceKind;
+    title: string;
+    url: string | null;
+    filename: string | null;
+    storagePath: string | null;
+    chunks: { text: string; pageNumber: number | null; charStart: number | null; charEnd: number | null }[];
+  },
+): Promise<SourceRecord> {
+  const supabase = await userClient(userId);
+  const existing = await listSources(userId, planId);
+  const position = existing.reduce((max, item) => Math.max(max, item.position + 1), 0);
+  const { data, error } = await supabase
+    .from("sources")
+    .insert({
+      plan_id: planId,
+      kind: source.kind,
+      title: source.title.slice(0, 300),
+      url: source.url,
+      filename: source.filename,
+      storage_path: source.storagePath,
+      position,
+    })
+    .select("id")
+    .single();
+  if (error || !data) throw new UserError("Couldn't attach that source.");
+  const sourceId = (data as { id: string }).id;
+  const rows = source.chunks.map((chunk, index) => ({
+    source_id: sourceId,
+    plan_id: planId,
+    chunk_index: index,
+    page_number: chunk.pageNumber,
+    text: chunk.text,
+    char_start: chunk.charStart,
+    char_end: chunk.charEnd,
+  }));
+  if (rows.length) {
+    const { error: chunkError } = await supabase.from("source_chunks").insert(rows);
+    if (chunkError) {
+      await supabase.from("sources").delete().eq("id", sourceId);
+      throw new UserError("Couldn't save that source's text.");
+    }
+  }
+  return { id: sourceId, kind: source.kind, title: source.title, url: source.url, filename: source.filename, position };
+}
+
+/** Removes one source (its text chunks cascade) and returns its stored file path, if any. */
+export async function deletePlanSource(userId: string, planId: string, sourceId: string): Promise<string | null> {
+  const supabase = await userClient(userId);
+  const { data, error } = await supabase
+    .from("sources")
+    .delete()
+    .eq("plan_id", planId)
+    .eq("id", sourceId)
+    .select("storage_path");
+  if (error || !Array.isArray(data) || data.length === 0) throw new UserError("Couldn't remove that source.");
+  return (data[0] as { storage_path: string | null }).storage_path;
+}
+
+export async function storeSourceFile(userId: string, planId: string, filename: string, bytes: Uint8Array, contentType: string): Promise<string> {
+  const supabase = await userClient(userId);
+  const storagePath = `${userId}/${planId}/added-${Date.now()}-${filename.replace(/[^\w.\- ()]+/g, "").slice(0, 80) || "upload"}`;
+  const { error } = await supabase.storage.from("sources").upload(storagePath, bytes, { contentType, upsert: false });
+  if (error) throw new UserError("That file couldn't be stored. Try again.");
+  return storagePath;
+}

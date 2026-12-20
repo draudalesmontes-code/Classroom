@@ -1,4 +1,5 @@
 import type { SourceChunkInput } from "./ai/types";
+import type { AddedContext, ContextSource } from "./editor/context-files";
 import type { DocumentImage } from "./editor/types";
 import { UserError } from "./errors";
 import { parseTeachingField } from "./home";
@@ -10,7 +11,13 @@ import { extractPdfImages } from "./sources/pdf-images";
 /** Reads attached PDF/.txt files and pasted https links without Supabase. */
 export async function gatherDemoSources(
   form: FormData,
-): Promise<{ prompt: string; chunks: SourceChunkInput[]; titles: string[]; documentImages: DocumentImage[] }> {
+): Promise<{
+  prompt: string;
+  chunks: SourceChunkInput[];
+  titles: string[];
+  documentImages: DocumentImage[];
+  contextSources: ContextSource[];
+}> {
   const teaching = String(form.get("teaching") ?? "").trim().slice(0, 4000);
   const { title, urls } = parseTeachingField(teaching);
   const files = form
@@ -54,5 +61,43 @@ export async function gatherDemoSources(
     }
   }
 
-  return { prompt, chunks, titles: gathered.map((source) => source.title), documentImages };
+  const contextSources = gathered.map((source, index) => toContextSource(source, `src-${index}`));
+  return { prompt, chunks, titles: gathered.map((source) => source.title), documentImages, contextSources };
+}
+
+function toContextSource(source: Gathered, id: string): ContextSource {
+  return { id, kind: source.kind, title: source.title, url: source.url, filename: source.filename };
+}
+
+/** Reads one added file or https link for Context & files. Chunk ids start with the source id. */
+export async function gatherAddedContext(input: { file?: File | null; url?: string | null }, id: string): Promise<AddedContext> {
+  const url = input.url?.trim();
+  let source: Gathered;
+  if (input.file && input.file.size > 0) source = await gatherFile(input.file);
+  else if (url) {
+    if (!/^https:\/\//i.test(url)) throw new UserError("Links need to start with https://");
+    source = await gatherUrl(url);
+  } else throw new UserError("Choose a PDF or .txt file, or paste an https:// link.");
+  const chunks: SourceChunkInput[] = limitChunks(
+    source.chunks.map((chunk) => ({ ...chunk, sourceIndex: 0 })),
+    LIMITS.maxChunks,
+  ).map((chunk, index) => ({
+    id: `${id}-${index}`,
+    text: chunk.text,
+    chunkIndex: index,
+    pageNumber: chunk.pageNumber,
+    filename: source.filename,
+    sourceTitle: source.title,
+    sourceKind: source.kind,
+    url: source.url,
+  }));
+  let documentImages: DocumentImage[] = [];
+  if (source.kind === "pdf" && source.bytes && source.filename) {
+    try {
+      documentImages = await extractPdfImages(source.bytes, source.filename);
+    } catch {
+      documentImages = [];
+    }
+  }
+  return { source: toContextSource(source, id), chunks, documentImages };
 }

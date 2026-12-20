@@ -1,7 +1,7 @@
 "use server";
 
 import { teacherContext, sessionMessage } from "@/lib/teacher";
-import { loadEditorDeck, loadLessonContext, loadPlanDocumentImages, saveEditorDeck, logUsage, monthlyImageAllowance } from "@/lib/data";
+import { addPlanSource, deletePlanSource, getPlan, listChunks, listOutline, listSources, saveLessonContext, storeSourceFile, removeStoredFiles, loadEditorDeck, loadLessonContext, loadPlanDocumentImages, saveEditorDeck, logUsage, monthlyImageAllowance } from "@/lib/data";
 import { UserError } from "@/lib/errors";
 import { CodexLessonProvider } from "@/lib/ai/codex-local";
 import { aiStatus, getLessonProvider } from "@/lib/ai";
@@ -11,7 +11,10 @@ import { assertBudget } from "@/lib/generate";
 import { emptyLessonContext } from "@/lib/lesson-context";
 import type { DocumentImage, EditorDeck, Selection } from "@/lib/editor/types";
 import { LIMITS } from "@/lib/limits";
-import { safeFilename } from "@/lib/sources/gather";
+import { gatherFile, gatherUrl, safeFilename } from "@/lib/sources/gather";
+import { cleanNotes, MAX_CONTEXT_SOURCES, type ContextSource, type DeckOutline, type RegeneratedSlide } from "@/lib/editor/context-files";
+import { regenerateUnlocked } from "@/lib/regenerate-deck";
+import { isPrompt } from "@/lib/ai/types";
 import { looksLikePdf } from "@/lib/sources/pdf";
 import { extractPdfImages } from "@/lib/sources/pdf-images";
 import { MONTHLY_IMAGES } from "@/lib/editor/images";
@@ -163,5 +166,130 @@ export async function extractDocumentImagesFromFile(
       images: [],
       error: error instanceof UserError ? error.message : "Could not read images from that PDF.",
     };
+  }
+}
+
+type ActionResult<T> = { ok: true; value: T } | { ok: false; error: string };
+
+function actionError(error: unknown, fallback: string): { ok: false; error: string } {
+  if (error instanceof UserError) return { ok: false, error: error.message };
+  console.error("[context]", error instanceof Error ? error.message.slice(0, 200) : "failed");
+  return { ok: false, error: fallback };
+}
+
+function asContextSource(row: { id: string; kind: ContextSource["kind"]; title: string; url: string | null; filename: string | null }): ContextSource {
+  return { id: row.id, kind: row.kind, title: row.title, url: row.url, filename: row.filename };
+}
+
+export async function loadContextFiles(route: Route): Promise<ActionResult<{ sources: ContextSource[]; notes: string }>> {
+  try {
+    const uid = await owner();
+    const [sources, context] = await Promise.all([listSources(uid, route.planId), loadLessonContext(uid, route.planId)]);
+    return {
+      ok: true,
+      value: { sources: sources.filter((s) => s.title !== "Teacher prompt").map(asContextSource), notes: context?.priorKnowledge ?? "" },
+    };
+  } catch (error) {
+    return actionError(error, "Couldn't load the lesson files.");
+  }
+}
+
+export async function addContextSourceAction(
+  route: Route,
+  form: FormData,
+): Promise<ActionResult<{ source: ContextSource; documentImages: DocumentImage[] }>> {
+  try {
+    const uid = await owner();
+    const existing = await listSources(uid, route.planId);
+    if (existing.length >= MAX_CONTEXT_SOURCES) throw new UserError(`Attach up to ${MAX_CONTEXT_SOURCES} files and links. Remove one first.`);
+    const file = form.get("file");
+    const url = String(form.get("url") ?? "").trim();
+    const upload = file && typeof file === "object" && "arrayBuffer" in file && (file as File).size > 0 ? (file as File) : null;
+    if (!upload && !/^https:\/\//i.test(url)) throw new UserError("Choose a PDF or .txt file, or paste an https:// link.");
+    const gathered = upload ? await gatherFile(upload) : await gatherUrl(url);
+    if (existing.some((s) => (gathered.url && s.url === gathered.url) || (gathered.filename && s.filename === gathered.filename))) {
+      throw new UserError(`${gathered.filename ?? gathered.title} is already attached.`);
+    }
+    let storagePath: string | null = null;
+    let documentImages: DocumentImage[] = [];
+    if (gathered.kind === "pdf" && gathered.bytes && gathered.filename) {
+      storagePath = await storeSourceFile(uid, route.planId, gathered.filename, gathered.bytes, "application/pdf");
+      try {
+        documentImages = await extractPdfImages(gathered.bytes, gathered.filename);
+      } catch {
+        documentImages = [];
+      }
+    }
+    try {
+      const source = await addPlanSource(uid, route.planId, { ...gathered, storagePath, chunks: gathered.chunks.slice(0, LIMITS.maxChunks) });
+      return { ok: true, value: { source: asContextSource(source), documentImages } };
+    } catch (error) {
+      if (storagePath) await removeStoredFiles(uid, [storagePath]);
+      throw error;
+    }
+  } catch (error) {
+    return actionError(error, "Couldn't add that source.");
+  }
+}
+
+export async function removeContextSourceAction(route: Route, sourceId: string): Promise<ActionResult<null>> {
+  try {
+    const uid = await owner();
+    const path = await deletePlanSource(uid, route.planId, sourceId);
+    if (path) await removeStoredFiles(uid, [path]);
+    return { ok: true, value: null };
+  } catch (error) {
+    return actionError(error, "Couldn't remove that source.");
+  }
+}
+
+export async function saveContextNotes(route: Route, notes: string): Promise<ActionResult<null>> {
+  try {
+    const uid = await owner();
+    const context = (await loadLessonContext(uid, route.planId)) ?? emptyLessonContext();
+    const next = { ...context, priorKnowledge: cleanNotes(notes) || null };
+    if (next.priorKnowledge !== context.priorKnowledge) {
+      try {
+        await saveLessonContext(uid, route.planId, next);
+      } catch (error) {
+        // An entirely empty context has nothing to store; clearing notes on it is a no-op.
+        if (next.priorKnowledge) throw error;
+      }
+    }
+    return { ok: true, value: null };
+  } catch (error) {
+    return actionError(error, "Couldn't save the context notes.");
+  }
+}
+
+export async function regenerateDay(route: Route, outline: DeckOutline, notes: string): Promise<ActionResult<RegeneratedSlide[]>> {
+  try {
+    const uid = await owner();
+    const [plan, chunks, days, lessonContext] = await Promise.all([
+      getPlan(uid, route.planId),
+      listChunks(uid, route.planId),
+      listOutline(uid, route.planId),
+      loadLessonContext(uid, route.planId),
+    ]);
+    if (!plan) throw new UserError("That plan was not found.");
+    await assertBudget(uid);
+    const day = days.find((item) => item.dayIndex === route.day);
+    const provider = getLessonProvider((event) => logUsage(uid, route.planId, event));
+    const prompt = chunks.filter(isPrompt).map((chunk) => chunk.text).join("\n").slice(0, 4000);
+    const slides = await regenerateUnlocked(provider, {
+      outline,
+      notes,
+      chunks: chunks.filter((chunk) => !isPrompt(chunk)),
+      lessonContext,
+      planTitle: plan.title,
+      teacherPrompt: prompt || undefined,
+      dayIndex: route.day,
+      dayCount: plan.dayCount,
+      day: day ? { title: day.title, objectives: day.objectives, points: day.points.map((point) => point.text) } : null,
+      otherDayTitles: days.filter((item) => item.dayIndex !== route.day).map((item) => item.title),
+    });
+    return { ok: true, value: slides };
+  } catch (error) {
+    return actionError(error, "Couldn't regenerate those slides. Try again.");
   }
 }

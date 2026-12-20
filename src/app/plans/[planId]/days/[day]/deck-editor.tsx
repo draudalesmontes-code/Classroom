@@ -18,6 +18,8 @@ import { httpsHref } from "@/lib/notes";
 import { LocalStore, SupabaseStore, type EditorStore } from "./store";
 import { loadDocumentImages, type Route } from "./editor-actions";
 import { Panel, type Mode } from "./panel";
+import { ContextDrawer, routeContextApi, type ContextApi } from "./context-drawer";
+import { mergeRegenerated, regenerationPlan, type RegeneratedSlide } from "@/lib/editor/context-files";
 import "./editor.css";
 
 const none = { kind: "none" } as const;
@@ -31,9 +33,15 @@ type Props = {
   state?: string;
   context: string;
   documentImages?: DocumentImage[];
+  /** Context & files backend; defaults to the signed-in plan when route is set. */
+  contextApi?: ContextApi;
 };
 
-export function DeckEditor({ initial, route, demo, left, start = 0, seeded = false, state, context, documentImages: initialDocImages }: Props) {
+export function DeckEditor({ initial, route, demo, left, start = 0, seeded = false, state, context, documentImages: initialDocImages, contextApi }: Props) {
+  const [filesApi] = useState<ContextApi | undefined>(() => contextApi ?? (route ? routeContextApi(route) : undefined));
+  const [drawerMounted, setDrawerMounted] = useState(false);
+  const [regenBusy, setRegenBusy] = useState(false);
+  const [drawerFocus, setDrawerFocus] = useState(0);
   const [store] = useState<EditorStore>(() =>
     route ? new SupabaseStore(initial) : (demo?.store ?? new LocalStore(initial, seeded)),
   );
@@ -70,7 +78,7 @@ export function DeckEditor({ initial, route, demo, left, start = 0, seeded = fal
             ? (state as Mode)
             : undefined,
   );
-  const [menu, setMenu] = useState<"add" | "context" | { x: number; y: number }>();
+  const [menu, setMenu] = useState<"add" | "files" | { x: number; y: number }>();
   const [formatMenu, setFormatMenu] = useState<FormatMenuId>(null);
   const [remaining, setRemaining] = useState(left);
   const [chatPrompt, setChatPrompt] = useState("");
@@ -109,6 +117,8 @@ export function DeckEditor({ initial, route, demo, left, start = 0, seeded = fal
     });
   }
   const queue = useRef(Promise.resolve(true));
+  const latest = useRef(h);
+  latest.current = h;
   const active = useRef<HTMLButtonElement>(null);
   const lastSelectedRef = useRef<number | null>(null);
   const selected = selection.kind === "slides" ? selection.slideIds : [];
@@ -315,6 +325,7 @@ export function DeckEditor({ initial, route, demo, left, start = 0, seeded = fal
       }
       if (
         mode ||
+        menu === "files" ||
         ev.target instanceof HTMLInputElement ||
         ev.target instanceof HTMLTextAreaElement ||
         (ev.target as HTMLElement)?.isContentEditable
@@ -368,6 +379,17 @@ export function DeckEditor({ initial, route, demo, left, start = 0, seeded = fal
     );
 
   const plan = route ?? demo;
+  const regenPlan = regenerationPlan(deck);
+  function openFiles() {
+    setFormatMenu(null);
+    setMode(undefined);
+    setDrawerMounted(true);
+    setMenu("files");
+  }
+  function applyRegenerated(slides: RegeneratedSlide[]) {
+    const base = latest.current;
+    commit(push(base, mergeRegenerated(base.present, slides)));
+  }
   function dayLink(day: number, label: string) {
     const href = route
       ? `/plans/${route.planId}` + (day ? `/days/${day}` : "")
@@ -445,27 +467,41 @@ export function DeckEditor({ initial, route, demo, left, start = 0, seeded = fal
               </a>
             </div>
           </div>
-          <div className="picker-anchor">
-            <button
-              type="button"
-              className="soft context"
-              aria-expanded={menu === "context"}
-              onClick={(e) => {
-                e.stopPropagation();
-                setFormatMenu(null);
-                setMenu(menu === "context" ? undefined : "context");
-              }}
-            >
-              <Icon name="book" size={16} />
-              Lesson context
-              <Icon name="chevron" size={14} />
-            </button>
-            {menu === "context" && (
-              <div className="picker-popover context-info" onClick={(e) => e.stopPropagation()}>
-                {context || "No lesson context yet."}
-              </div>
-            )}
-          </div>
+          {filesApi ? (
+            <>
+              <button
+                type="button"
+                className="soft context"
+                aria-expanded={menu === "files"}
+                aria-haspopup="dialog"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openFiles();
+                }}
+              >
+                <Icon name="folder" size={16} />
+                Context &amp; files
+              </button>
+              <button
+                type="button"
+                className="soft regen-head"
+                title={regenPlan.summary}
+                aria-label={`Regenerate. ${regenPlan.summary}`}
+                disabled={regenBusy}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openFiles();
+                  setDrawerFocus((n) => n + 1);
+                }}
+              >
+                <Icon name="refresh" size={16} />
+                {regenBusy ? "Regenerating…" : "Regenerate"}
+                {!regenBusy && <small className="regen-count">{regenPlan.blocked ? "all locked" : `${regenPlan.unlocked} unlocked`}</small>}
+              </button>
+            </>
+          ) : (
+            <span className="context-info muted" title={context}>Sample deck</span>
+          )}
           <span className="status" role="status">
             {!pending && status === "Saved" && <Icon name="check" size={16} />}
             {pending ? "Unsaved preview" : status}
@@ -887,6 +923,24 @@ export function DeckEditor({ initial, route, demo, left, start = 0, seeded = fal
             <Slide theme={deck.theme} key={s.id} slide={s} />
           ))}
         </div>
+      )}
+      {filesApi && drawerMounted && (
+        <ContextDrawer
+          open={menu === "files"}
+          api={filesApi}
+          deck={deck}
+          summary={context}
+          focusKey={drawerFocus}
+          onClose={() => setMenu(undefined)}
+          onBusy={setRegenBusy}
+          onApply={applyRegenerated}
+          onImagesAdded={(images) => {
+            addDocumentImages(images);
+          }}
+          onSourceRemoved={(source) => {
+            if (source.filename) setDocImages((prev) => prev.filter((img) => img.filename !== source.filename));
+          }}
+        />
       )}
     </div>
   );

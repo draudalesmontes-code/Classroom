@@ -151,6 +151,20 @@ export function Icon({
           <path d="M14 3v4h4M9 12h6M9 16h4" />
         </svg>
       );
+    case "refresh":
+      return (
+        <svg {...props}>
+          <path d="M20 11a8 8 0 0 0-14.6-4.5M4 4v4h4" />
+          <path d="M4 13a8 8 0 0 0 14.6 4.5M20 20v-4h-4" />
+        </svg>
+      );
+    case "link":
+      return (
+        <svg {...props}>
+          <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" />
+          <path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
+        </svg>
+      );
     case "x":
       return (
         <svg {...props}>
