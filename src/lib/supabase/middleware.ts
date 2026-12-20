@@ -2,8 +2,8 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { supabaseEnv } from "./env";
 
-function isPublic(pathname: string): boolean {
-  return pathname === "/demo/editor" || pathname === "/login" || pathname.startsWith("/auth/");
+export function isPublic(pathname: string): boolean {
+  return pathname === "/demo/editor" || pathname.startsWith("/api/demo/") || pathname === "/login" || pathname.startsWith("/auth/");
 }
 
 function continueWith(request: NextRequest): NextResponse {
@@ -13,7 +13,7 @@ function continueWith(request: NextRequest): NextResponse {
 }
 
 export async function updateSession(request: NextRequest) {
-  if (request.nextUrl.pathname === "/demo/mvp") return continueWith(request);
+  if (request.nextUrl.pathname === "/demo/mvp" || request.nextUrl.pathname.startsWith("/api/demo/")) return continueWith(request);
   const env = supabaseEnv();
   const url = request.nextUrl.clone();
   if (!env) {
