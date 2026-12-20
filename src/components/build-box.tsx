@@ -52,24 +52,19 @@ export function BuildBox({
         className="stack"
         onSubmit={async (event) => {
           event.preventDefault();
-          const sample = (event.nativeEvent as SubmitEvent).submitter?.id === "try-demo";
           setManual(false);
-          if (!sample && !teaching.trim() && !fileNames.length) {
-            setError(onDemoBuild ? "Enter a topic or try the sample lesson." : "Enter a topic, paste a link or attach a file.");
+          if (!teaching.trim() && !fileNames.length) {
+            setError("Enter a topic, paste a link or attach a file.");
             return;
           }
           setPending("ai");
           setError(null);
           if (onDemoBuild) {
             const form = new FormData(event.currentTarget);
-            if (sample) {
-              form.set("days", "3");
-              form.set("useSample", "1");
-            }
             try {
               await onDemoBuild(form);
-            } catch {
-              setError("Could not draft your outline. Please try again.");
+            } catch (caught) {
+              setError(caught instanceof Error && caught.message ? caught.message : "Could not draft your outline. Please try again.");
               setPending(null);
             }
             return;
@@ -97,7 +92,7 @@ export function BuildBox({
             value={teaching}
             onChange={(event) => setTeaching(event.target.value)}
           />
-          {!onDemoBuild && (
+          {(
             <>
               <button
                 className="clip-button"
@@ -121,9 +116,7 @@ export function BuildBox({
         </div>
         <p className="attach-note">
           <Icon name="clip" size={15} />
-          {onDemoBuild
-            ? "Type any topic or statement to build a deck"
-            : "Type any topic or statement · optional: up to 3 links and 2 files"}
+          Type a topic, paste up to 3 links, or attach up to 2 PDF or text files
         </p>
         {fileNames.length > 0 ? <p className="fine">Attached: {fileNames.join(", ")}</p> : null}
         {mode === "week" ? (
@@ -286,19 +279,9 @@ export function BuildBox({
           </div>
         </form>
       ) : null}
-      {firstVisit ? (
+      {firstVisit && !onDemoBuild ? (
         <div className="sample-row">
-          {onDemoBuild ? (
-            <button
-              className="button secondary"
-              id="try-demo"
-              form="build-lesson"
-              type="submit"
-              disabled={pending !== null}
-            >
-              Try a sample lesson
-            </button>
-          ) : (
+          {(
             <form id="sample-lesson" action={trySampleLesson}>
               <button className="button secondary" type="submit" disabled={pending !== null}>
                 Try a sample lesson

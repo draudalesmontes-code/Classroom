@@ -98,7 +98,7 @@ export function HomeScreen({
           );
         })}
         {onDemoBuild ? (
-          <p className="side-hint">Sample lesson · Science</p>
+          <p className="side-hint">Demo · your own topic and sources</p>
         ) : (
           <>
             <form className="side-new" action={createSectionAction}>
@@ -175,7 +175,7 @@ export function HomeScreen({
           <summary>How it works</summary>
           <ol className="step-row">
             {(onDemoBuild
-              ? ["Start with the water cycle sample and choose your class length.", ...STEPS.slice(1)]
+              ? ["Type a topic, paste links or attach PDF/text curriculum, then choose your class length.", ...STEPS.slice(1)]
               : STEPS
             ).map((step, index) => (
               <li key={step} className={`step-card step-${index + 1}`}>

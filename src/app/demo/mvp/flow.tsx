@@ -8,20 +8,18 @@ import { HomeScreen } from "@/components/home-screen";
 import { MONTHLY_IMAGES } from "@/lib/editor/images";
 import type { EditorDeck } from "@/lib/editor/types";
 import { lessonContextToPrompt } from "@/lib/lesson-context";
-import { buildSample, writeSample } from "./actions";
-
-type Sample = Awaited<ReturnType<typeof buildSample>>;
+import { buildSample, writeSample, type DemoPlan } from "./actions";
 
 function navigate(day: number) {
   window.history.pushState(null, "", day ? `?step=editor&day=${day}` : "?step=outline");
   window.scrollTo(0, 0);
 }
 
-export function DemoFlow({ initial, initialDecks }: { initial: Sample | null; initialDecks: EditorDeck[] }) {
+export function DemoFlow() {
   const params = useSearchParams();
   const step = params.get("step");
-  const [sample, setSample] = useState(initial);
-  const [decks, setDecks] = useState(initialDecks);
+  const [sample, setSample] = useState<DemoPlan | null>(null);
+  const [decks, setDecks] = useState<EditorDeck[]>([]);
   if (!sample || (step !== "outline" && step !== "editor")) {
     return (
       <HomeScreen
@@ -32,7 +30,9 @@ export function DemoFlow({ initial, initialDecks }: { initial: Sample | null; in
         notice={null}
         teacherName=""
         onDemoBuild={async (form) => {
-          setSample(await buildSample(form));
+          const result = await buildSample(form);
+          if (!result.ok) throw new Error(result.error);
+          setSample(result.value);
           setDecks([]);
           navigate(0);
         }}
@@ -79,12 +79,14 @@ export function DemoFlow({ initial, initialDecks }: { initial: Sample | null; in
         {...sample.outline}
         sample={false}
         model=""
-        sources={[sample.source]}
+        sources={sample.sources}
         onDemoSave={async (outline, approve) => {
           const context = { ...sample.context, dayCount: outline.days.length };
           setSample({ ...sample, outline, context });
           if (approve) {
-            setDecks(await writeSample(outline, context));
+            const result = await writeSample(outline, context, sample.chunks);
+            if (!result.ok) throw new Error(result.error);
+            setDecks(result.value);
             navigate(1);
           }
         }}

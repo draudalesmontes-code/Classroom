@@ -56,11 +56,22 @@ async function run(prompt: string) {
   try {
     await new Promise<void>((ok, fail) => {
       const child = spawn(binary, ["exec", "--skip-git-repo-check", "--sandbox", "read-only", "-C", dir, "-o", file, "-"], {
-        cwd: dir, timeout: 120_000, killSignal: "SIGKILL", stdio: ["pipe", "ignore", "ignore"],
-        env: { NODE_ENV: process.env.NODE_ENV, HOME: homedir(), PATH: process.env.PATH, CODEX_HOME: process.env.CODEX_HOME },
+        cwd: dir, timeout: 120_000, killSignal: "SIGKILL", stdio: ["pipe", "ignore", "pipe"],
+        env: { NODE_ENV: process.env.NODE_ENV, HOME: homedir(), PATH: [process.env.PATH, "/opt/homebrew/bin", "/usr/local/bin"].filter(Boolean).join(delimiter), CODEX_HOME: process.env.CODEX_HOME },
       });
-      child.on("error", fail);
-      child.on("close", code => code === 0 ? ok() : fail());
+      let stderr = "";
+      child.stderr?.on("data", (chunk: Buffer) => { stderr = (stderr + chunk.toString()).slice(-4000); });
+      child.on("error", error => {
+        console.error("[codex-local] could not start", binary, error);
+        fail(new UserError(`Could not start Codex at ${binary}: ${error.message}`));
+      });
+      child.on("close", (code, signal) => {
+        if (code === 0) return ok();
+        console.error(`[codex-local] exited with ${code ?? signal}
+${stderr}`);
+        const last = stderr.trim().split("\n").filter(Boolean).slice(-2).join(" ").slice(0, 300);
+        fail(new UserError(signal === "SIGKILL" ? "Codex timed out after 2 minutes. Try again." : `Codex exited with code ${code}${last ? ": " + last : ""}`));
+      });
       child.stdin.on("error", () => child.kill());
       child.stdin.end(prompt);
     });

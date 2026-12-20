@@ -821,3 +821,16 @@ textarea { min-height: 88px; resize: vertical; }
   background: var(--sn-accentsoft);
   border-radius: 999px;
 }
+
+.mini-deck { display: flex; gap: 10px; overflow-x: auto; padding: 4px 2px 8px; }
+.mini-slide {
+  flex: 0 0 132px; aspect-ratio: 16 / 9; display: flex; flex-direction: column; gap: 4px;
+  padding: 8px 10px; border-radius: 10px; background: var(--sn-surface); color: var(--sn-ink);
+  border: 2px solid var(--sn-accentshadow); font-family: Nunito, system-ui, sans-serif; overflow: hidden;
+}
+.mini-slide:first-child { background: var(--sn-accentsoft); border-color: var(--sn-accent); }
+.mini-slide-number { font-size: 0.7rem; font-weight: 800; color: var(--sn-accentink); }
+.mini-slide-title {
+  font-size: 0.78rem; font-weight: 700; line-height: 1.2; color: var(--sn-ink);
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}

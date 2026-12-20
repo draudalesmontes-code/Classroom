@@ -78,8 +78,8 @@ export function OutlineEditor({
     try {
       await onDemoSave?.(result.value, approve);
       setSaved("Outline saved for this visit.");
-    } catch {
-      setError("Could not save this outline. Please try again.");
+    } catch (caught) {
+      setError(caught instanceof Error && caught.message ? caught.message : "Could not save this outline. Please try again.");
     } finally {
       setBusy(null);
     }
@@ -169,15 +169,16 @@ export function OutlineEditor({
               >
                 <Icon name="chevron" />
               </button>
-              <button
-                type="button"
-                className="icon-button remove-day"
-                disabled={dayCount === 1}
-                aria-label={`Remove day ${index + 1}`}
-                onClick={() => setDraft(draft.filter((item) => item.key !== day.key))}
-              >
-                <Icon name="x" size={16} /> Remove day
-              </button>
+              {draft.length > 1 ? (
+                <button
+                  type="button"
+                  className="icon-button remove-day"
+                  aria-label={`Remove day ${index + 1}`}
+                  onClick={() => setDraft(draft.filter((item) => item.key !== day.key))}
+                >
+                  <Icon name="x" size={16} /> Remove day
+                </button>
+              ) : null}
             </div>
             <label>
               Day title
@@ -190,7 +191,7 @@ export function OutlineEditor({
               />
             </label>
             <label>
-              Objectives
+              Summary of what this day covers
               <textarea
                 maxLength={800}
                 value={day.objectives}
@@ -198,48 +199,11 @@ export function OutlineEditor({
                 onChange={(event) => updateDay(index, { objectives: event.target.value })}
               />
             </label>
-            <div className="stack">
-              {day.points.map((point, pointIndex) => (
-                <div key={point.key} className="point-row">
-                  <input
-                    type="text"
-                    maxLength={400}
-                    value={point.text}
-                    aria-label={`Day ${index + 1} point ${pointIndex + 1}`}
-                    onChange={(event) => {
-                      const text = event.target.value;
-                      updateDay(index, {
-                        points: day.points.map((item) => (item.key === point.key ? { ...item, text } : item)),
-                      });
-                    }}
-                  />
-                  <button
-                    className="icon-button move-up"
-                    type="button"
-                    aria-label="Move point up"
-                    disabled={pointIndex === 0}
-                    onClick={() => updateDay(index, { points: move(day.points, pointIndex, -1) })}
-                  >
-                    <Icon name="chevron" />
-                  </button>
-                  <button
-                    className="icon-button"
-                    type="button"
-                    aria-label="Move point down"
-                    disabled={pointIndex === day.points.length - 1}
-                    onClick={() => updateDay(index, { points: move(day.points, pointIndex, 1) })}
-                  >
-                    <Icon name="chevron" />
-                  </button>
-                  <button
-                    className="icon-button"
-                    type="button"
-                    aria-label="Remove point"
-                    disabled={day.points.length === 1}
-                    onClick={() => updateDay(index, { points: day.points.filter((item) => item.key !== point.key) })}
-                  >
-                    <Icon name="x" />
-                  </button>
+            <div className="mini-deck" aria-label={`Day ${index + 1} slide preview`}>
+              {previewSlides(day).map((slide, slideIndex) => (
+                <div key={slideIndex} className="mini-slide">
+                  <span className="mini-slide-number">{slideIndex + 1}</span>
+                  <span className="mini-slide-title">{slide}</span>
                 </div>
               ))}
             </div>
@@ -256,7 +220,10 @@ export function OutlineEditor({
                 key: crypto.randomUUID(),
                 title: "",
                 objectives: "",
-                points: [{ key: crypto.randomUUID(), text: "" }],
+                points: ["Introduce the idea", "Guided practice", "Check for understanding"].map((text) => ({
+                  key: crypto.randomUUID(),
+                  text,
+                })),
               },
             ])
           }
@@ -309,4 +276,9 @@ function move<T>(items: T[], index: number, direction: -1 | 1): T[] {
   next[index] = other;
   next[index + direction] = item;
   return next;
+}
+
+function previewSlides(day: Day): string[] {
+  const points = day.points.map((point) => point.text.trim()).filter(Boolean);
+  return [day.title.trim() || "Title slide", ...points.slice(0, 3), "Check for understanding"];
 }
