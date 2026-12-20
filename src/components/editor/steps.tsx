@@ -1,4 +1,12 @@
-import { SPEEDS, START, SUPPORTED_EFFECTS, type AnimationStep, type Effect } from "@/lib/editor/animations";
+import {
+  ANIMATION_PICKER_EFFECTS,
+  SPEED_LABELS,
+  SPEEDS,
+  START,
+  SUPPORTED_EFFECTS,
+  type AnimationStep,
+  type Effect,
+} from "@/lib/editor/animations";
 import type { Target } from "@/lib/editor/targets";
 import { Icon } from "../icon";
 
@@ -17,7 +25,11 @@ export function Steps({
     <div className="steps">
       <strong>Slide {target.position + 1}</strong>
       {steps.map((step, i) => {
-        const directions = SUPPORTED_EFFECTS[step.effect].directions;
+        const meta = SUPPORTED_EFFECTS[step.effect] ?? SUPPORTED_EFFECTS["fade-in"];
+        const directions = meta.directions;
+        const effectOptions: readonly Effect[] = ANIMATION_PICKER_EFFECTS.includes(step.effect)
+          ? ANIMATION_PICKER_EFFECTS
+          : [step.effect, ...ANIMATION_PICKER_EFFECTS];
         function patch(change: Partial<AnimationStep>) {
           update(steps.map((s, j) => (i === j ? { ...s, ...change } : s)));
         }
@@ -43,13 +55,13 @@ export function Steps({
                 patch({ effect, direction: SUPPORTED_EFFECTS[effect].directions[0] ?? null });
               }}
             >
-              {Object.entries(SUPPORTED_EFFECTS).map(([k, v]) => (
+              {effectOptions.map((k) => (
                 <option key={k} value={k}>
-                  {v.label}
+                  {SUPPORTED_EFFECTS[k].label}
                 </option>
               ))}
             </select>
-            <button aria-label="Remove step" onClick={() => update(steps.filter((_, j) => i !== j))}>
+            <button type="button" aria-label="Remove step" onClick={() => update(steps.filter((_, j) => i !== j))}>
               <Icon name="x" size={15} />
             </button>
             <select
@@ -68,9 +80,9 @@ export function Steps({
               value={step.durationMs}
               onChange={(ev) => patch({ durationMs: Number(ev.target.value) })}
             >
-              {Object.entries(SPEEDS).map(([k, v]) => (
-                <option key={k} value={v}>
-                  {k}
+              {(Object.keys(SPEEDS) as (keyof typeof SPEEDS)[]).map((k) => (
+                <option key={k} value={SPEEDS[k]}>
+                  {SPEED_LABELS[k]}
                 </option>
               ))}
               {!Object.values<number>(SPEEDS).includes(step.durationMs) && (
@@ -84,7 +96,9 @@ export function Steps({
                 onChange={(ev) => patch({ direction: ev.target.value })}
               >
                 {directions.map((d) => (
-                  <option key={d}>{d}</option>
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
                 ))}
               </select>
             )}
@@ -92,12 +106,13 @@ export function Steps({
         );
       })}
       <button
+        type="button"
         onClick={() =>
           update([
             ...steps,
             {
               elementId: target.elements[0].id,
-              effect: "fade",
+              effect: "fade-in",
               durationMs: SPEEDS.medium,
               start: "on_click",
               direction: null,
@@ -109,7 +124,7 @@ export function Steps({
         Add step
       </button>
       {preview && (
-        <button disabled={!steps.length} onClick={preview}>
+        <button type="button" disabled={!steps.length} onClick={preview}>
           <Icon name="play" size={15} />
           Preview
         </button>

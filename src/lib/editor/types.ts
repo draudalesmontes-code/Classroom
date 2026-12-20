@@ -5,14 +5,20 @@ import type { DeckThemeId, SlideLayoutId, fonts } from "./themes";
 
 export type FontFamilyId = keyof typeof fonts;
 export type TextAlign = "left" | "center" | "right";
+export type ListType = "bullet" | "number" | "none";
 export type TextStyle = {
   fontFamily?: FontFamilyId;
+  /** Numeric font size in pt (8..72). Values > 72 are legacy percentages (70..160) kept for backward compatibility. */
   fontSize?: number;
   bold?: boolean;
   italic?: boolean;
   underline?: boolean;
+  strikethrough?: boolean;
+  color?: string;
   highlight?: boolean;
+  highlightColor?: string;
   align?: TextAlign;
+  listType?: ListType;
   callout?: boolean;
 };
 

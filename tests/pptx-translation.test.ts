@@ -3,6 +3,7 @@ import test from "node:test";
 import JSZip from "jszip";
 import { deckToPptx, pptxPalette } from "../src/lib/export/pptx";
 import { fonts, layouts, themes, type DeckThemeId, type SlideLayoutId } from "../src/lib/editor/themes";
+import { textStyle } from "../src/lib/editor/themes";
 import type { EditorDeck, EditorSlide } from "../src/lib/editor/types";
 
 const PNG_1X1 =
@@ -278,4 +279,82 @@ test("all 15 fonts export with exact PowerPoint / Google Slides typeface names i
     assertValidOoxmlSlide(xml, "font-" + fontId);
     assert.ok(xml.includes(`typeface="${expectedFace}"`), `slide ${i + 1} should include typeface="${expectedFace}"`);
   }
+});
+
+test("Google Slides toolbar styles (exact pt fontSize, strikethrough, text color, highlight color, bullet & numbered lists) export 1:1 to OOXML", async () => {
+  const deck: EditorDeck = {
+    id: "deck-gslides-styles",
+    title: "Google Slides Toolbar Export",
+    theme: "garden",
+    slides: [
+      {
+        id: "gs-1",
+        position: 0,
+        layout: "title-bullets",
+        locked: false,
+        notes: "",
+        citations: [],
+        animations: [],
+        elements: [
+          {
+            id: "t1",
+            kind: "title",
+            text: "Exact 44pt Title",
+            position: 0,
+            style: { fontSize: 44, color: "#1D4ED8", bold: true, align: "center" },
+          },
+          {
+            id: "b0",
+            kind: "bullet",
+            text: "28pt struck & crimson bullet",
+            position: 1,
+            style: { fontSize: 28, strikethrough: true, color: "#B91C1C", listType: "bullet" },
+          },
+          {
+            id: "b1",
+            kind: "body",
+            text: "Numbered mint highlight item",
+            position: 2,
+            style: { fontSize: 20, highlight: true, highlightColor: "#BBF7D0", listType: "number" },
+          },
+          {
+            id: "b2",
+            kind: "bullet",
+            text: "Plain paragraph with list removed",
+            position: 3,
+            style: { fontSize: 16, listType: "none" },
+          },
+        ],
+      },
+    ],
+  };
+
+  // Verify web textStyle matches
+  const titleCss = textStyle(deck.slides[0]!.elements[0]!.style);
+  assert.equal(titleCss.fontSize, (44 / 9.6).toFixed(3) + "cqw");
+  assert.equal(titleCss.color, "#1D4ED8");
+
+  const strikeCss = textStyle(deck.slides[0]!.elements[1]!.style);
+  assert.equal(strikeCss.textDecoration, "line-through");
+  assert.equal(strikeCss.color, "#B91C1C");
+
+  const hlCss = textStyle(deck.slides[0]!.elements[2]!.style);
+  assert.equal(hlCss.background, "#BBF7D0");
+
+  // Verify PPTX OOXML
+  const buf = await deckToPptx(deck);
+  const zip = await JSZip.loadAsync(buf);
+  const xml = await zip.file("ppt/slides/slide1.xml")!.async("string");
+  assertValidOoxmlSlide(xml, "gslides-styles");
+
+  assert.ok(xml.includes('sz="4400"'), "exact 44pt font size in OOXML");
+  assert.ok(xml.includes('sz="2800"'), "exact 28pt font size in OOXML");
+  assert.ok(xml.includes('sz="2000"'), "exact 20pt font size in OOXML");
+  assert.ok(xml.includes('sz="1600"'), "exact 16pt font size in OOXML");
+  assert.ok(xml.includes('strike="sngStrike"'), "strikethrough in OOXML");
+  assert.ok(xml.includes('val="1D4ED8"'), "custom navy title color in OOXML");
+  assert.ok(xml.includes('val="B91C1C"'), "custom crimson text color in OOXML");
+  assert.ok(xml.includes("<a:highlight>") && xml.includes('val="BBF7D0"'), "custom mint highlight color in OOXML");
+  assert.ok(xml.includes("<a:buChar"), "bulleted list (<a:buChar) in OOXML");
+  assert.ok(xml.includes("<a:buAutoNum"), "numbered list (<a:buAutoNum) in OOXML");
 });

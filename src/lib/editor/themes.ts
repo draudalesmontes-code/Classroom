@@ -471,15 +471,60 @@ export function themeStyle(id: DeckThemeId = "garden"): CSSProperties {
   } as CSSProperties;
 }
 
+export const FONT_SIZE_PRESETS = [12, 14, 16, 18, 20, 24, 28, 32, 36, 44, 54, 64] as const;
+
+export const TEXT_COLOR_SWATCHES = [
+  { label: "Charcoal", hex: "#18181B" },
+  { label: "Slate", hex: "#334155" },
+  { label: "Crimson", hex: "#B91C1C" },
+  { label: "Rust", hex: "#C2410C" },
+  { label: "Amber", hex: "#B45309" },
+  { label: "Forest", hex: "#15803D" },
+  { label: "Teal", hex: "#0F766E" },
+  { label: "Navy", hex: "#1D4ED8" },
+  { label: "Indigo", hex: "#4338CA" },
+  { label: "Plum", hex: "#7E22CE" },
+  { label: "White", hex: "#FFFFFF" },
+] as const;
+
+export const HIGHLIGHT_SWATCHES = [
+  { label: "Yellow", hex: "#FFE681" },
+  { label: "Mint", hex: "#BBF7D0" },
+  { label: "Sky", hex: "#BAE6FD" },
+  { label: "Peach", hex: "#FED7AA" },
+  { label: "Lavender", hex: "#E9D5FF" },
+  { label: "Pink", hex: "#FBCFE8" },
+] as const;
+
+/** Resolve numeric font size in pt for display/export (handles legacy >72 percentage values). */
+export function resolveFontSizePt(fontSize: number | undefined, defaultPt: number): number {
+  if (fontSize == null) return defaultPt;
+  if (fontSize > 72) return Math.round(defaultPt * (Math.min(160, fontSize) / 100));
+  return Math.round(Math.min(72, Math.max(8, fontSize)));
+}
+
 export function textStyle(style: TextStyle = {}): CSSProperties {
+  const decoration = [style.underline ? "underline" : "", style.strikethrough ? "line-through" : ""]
+    .filter(Boolean)
+    .join(" ");
+  const hl = style.highlightColor || (style.highlight ? "#FFE681" : undefined);
+  let fontSize: string | undefined;
+  if (style.fontSize != null) {
+    if (style.fontSize > 72) {
+      fontSize = Math.min(160, style.fontSize) + "%";
+    } else {
+      const pt = Math.min(72, Math.max(8, style.fontSize));
+      fontSize = (pt / 9.6).toFixed(3) + "cqw";
+    }
+  }
   return {
     fontFamily: style.fontFamily && fonts[style.fontFamily]?.[0],
-    fontSize: Math.min(160, Math.max(70, style.fontSize ?? 100)) + "%",
+    fontSize,
     fontWeight: style.bold == null ? undefined : style.bold ? 900 : 400,
     fontStyle: style.italic ? "italic" : undefined,
-    textDecoration: style.underline ? "underline" : undefined,
+    textDecoration: decoration || undefined,
     textAlign: style.align,
-    ...(style.highlight && { background: "#FFE681", color: "#18181B" }),
+    ...(hl ? { background: hl, color: style.color || "#18181B" } : style.color ? { color: style.color } : {}),
   };
 }
 

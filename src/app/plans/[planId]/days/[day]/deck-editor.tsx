@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { PrintButton } from "./print/print-button";
 import { Icon } from "@/components/icon";
 import { PptxButton } from "@/components/editor/pptx-button";
-import { FormatBar } from "@/components/editor/format-bar";
+import { FormatBar, type FormatMenuId } from "@/components/editor/format-bar";
 import { Slide } from "@/components/editor/slide";
 import { Presenter } from "@/components/editor/presenter";
 import { history, push, redo, undo, type History } from "@/lib/editor/history";
@@ -70,14 +70,15 @@ export function DeckEditor({ initial, route, demo, left, start = 0, seeded = fal
             ? (state as Mode)
             : undefined,
   );
-  const [menu, setMenu] = useState<"add" | "element" | "context" | { x: number; y: number }>();
+  const [menu, setMenu] = useState<"add" | "context" | { x: number; y: number }>();
+  const [formatMenu, setFormatMenu] = useState<FormatMenuId>(null);
   const [remaining, setRemaining] = useState(left);
   const [chatPrompt, setChatPrompt] = useState("");
   const [printing, setPrinting] = useState(false);
   const [present, setPresent] = useState(state === "present" || state === "present-marked");
   const [hint, setHint] = useState(false);
   const [highlight, setHighlight] = useState(0);
-  const [preview, setPreview] = useState<AnimationStep[]>();
+  const [preview, setPreview] = useState<{ steps: AnimationStep[]; runId: number }>();
   const [inserted, setInserted] = useState(false);
   const [status, setStatus] = useState("Saved");
   const [docImages, setDocImages] = useState<DocumentImage[]>(initialDocImages ?? []);
@@ -168,6 +169,7 @@ export function DeckEditor({ initial, route, demo, left, start = 0, seeded = fal
     setAnimations(undefined);
     setMode(undefined);
     setMenu(undefined);
+    setFormatMenu(null);
     setPreview(undefined);
   }
   function commit(next: History<EditorDeck>, position = index) {
@@ -290,6 +292,7 @@ export function DeckEditor({ initial, route, demo, left, start = 0, seeded = fal
   }
   function open(next: Mode) {
     setMenu(undefined);
+    setFormatMenu(null);
     if (selection.kind === "slides" && slide.locked && scope.targets.length && next !== "generate")
       go(scope.targets[0].position);
     if (next === "add-image" && selection.kind !== "slides" && !imageSelected) select(none);
@@ -395,8 +398,14 @@ export function DeckEditor({ initial, route, demo, left, start = 0, seeded = fal
     </>
   );
   return (
-    <div className="editor" onClick={() => setMenu(undefined)}>
-      <div className="workspace" inert={!!mode || present}>
+    <div
+      className="editor"
+      onClick={() => {
+        setMenu(undefined);
+        setFormatMenu(null);
+      }}
+    >
+      <div className="workspace" inert={present}>
         <header>
           {plan ? (
             dayLink(0, route ? "Plan overview" : "Back to outline")
@@ -436,18 +445,27 @@ export function DeckEditor({ initial, route, demo, left, start = 0, seeded = fal
               </a>
             </div>
           </div>
-          <button
-            className="soft context"
-            onClick={(e) => {
-              e.stopPropagation();
-              setMenu(menu === "context" ? undefined : "context");
-            }}
-          >
-            <Icon name="book" size={16} />
-            Lesson context
-            <Icon name="chevron" size={14} />
-          </button>
-          {menu === "context" && <div className="menu context-info">{context || "No lesson context yet."}</div>}
+          <div className="picker-anchor">
+            <button
+              type="button"
+              className="soft context"
+              aria-expanded={menu === "context"}
+              onClick={(e) => {
+                e.stopPropagation();
+                setFormatMenu(null);
+                setMenu(menu === "context" ? undefined : "context");
+              }}
+            >
+              <Icon name="book" size={16} />
+              Lesson context
+              <Icon name="chevron" size={14} />
+            </button>
+            {menu === "context" && (
+              <div className="picker-popover context-info" onClick={(e) => e.stopPropagation()}>
+                {context || "No lesson context yet."}
+              </div>
+            )}
+          </div>
           <span className="status" role="status">
             {!pending && status === "Saved" && <Icon name="check" size={16} />}
             {pending ? "Unsaved preview" : status}
@@ -495,26 +513,32 @@ export function DeckEditor({ initial, route, demo, left, start = 0, seeded = fal
             <Icon name="redo" />
           </button>
           <i />
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              setMenu(menu === "add" ? undefined : "add");
-            }}
-          >
-            <Icon name="plus" />
-            Add slide
-            <Icon name="chevron" size={15} />
-          </button>
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              setMenu(menu === "element" ? undefined : "element");
-            }}
-          >
-            <Icon name="plus" />
-            Add element
-            <Icon name="chevron" size={15} />
-          </button>
+          <div className="picker-anchor">
+            <button
+              type="button"
+              aria-expanded={menu === "add"}
+              onClick={(e) => {
+                e.stopPropagation();
+                setFormatMenu(null);
+                setMenu(menu === "add" ? undefined : "add");
+              }}
+            >
+              <Icon name="plus" />
+              Add slide
+              <Icon name="chevron" size={15} />
+            </button>
+            {menu === "add" && (
+              <div className="picker-popover element-menu" role="menu" onClick={(e) => e.stopPropagation()}>
+                <button type="button" role="menuitem" className="font-option" onClick={() => add()}>
+                  Blank slide
+                </button>
+                <button type="button" role="menuitem" className="font-option" onClick={() => open("generate")}>
+                  <Icon name="stars" size={15} />
+                  Generate with AI
+                </button>
+              </div>
+            )}
+          </div>
           <i />
           <button className="soft" onClick={() => open("add-image")}>
             <Icon name="image" size={17} />
@@ -536,22 +560,7 @@ export function DeckEditor({ initial, route, demo, left, start = 0, seeded = fal
           {lockButton}
           {scope.note && <span>{scope.note}</span>}
         </div>
-        {menu === "add" && (
-          <div className="menu add">
-            <button onClick={() => add()}>Blank slide</button>
-            <button onClick={() => open("generate")}>
-              <Icon name="stars" />
-              Generate with AI
-            </button>
-          </div>
-        )}
-        {menu === "element" && (
-          <div className="menu add">
-            <button onClick={() => addElement("bullet")}>Bullet point</button>
-            <button onClick={() => addElement("body")}>Text note</button>
-            <button onClick={() => addElement("body", true)}>Callout box</button>
-          </div>
-        )}
+
         {typeof menu === "object" && (
           <div className="menu" style={{ left: menu.x, top: menu.y }}>
             <button onClick={lock}>{slide.locked ? "Unlock" : "Lock"} slide</button>
@@ -568,8 +577,23 @@ export function DeckEditor({ initial, route, demo, left, start = 0, seeded = fal
             </button>
           </div>
         )}
-        <FormatBar deck={deck} slide={slide} selection={selection} disabled={!!pending}
-          change={change} setTheme={theme => commit(push(h, { ...deck, theme }))} />
+        <FormatBar
+          deck={deck}
+          slide={slide}
+          selection={selection}
+          disabled={!!pending}
+          change={change}
+          setTheme={(theme) => commit(push(h, { ...deck, theme }))}
+          openMenu={formatMenu}
+          setOpenMenu={(next) => {
+            if (next) {
+              setMenu(undefined);
+              if (mode) close();
+            }
+            setFormatMenu(next);
+          }}
+          onAddElement={addElement}
+        />
         <div className="layout">
           <aside className="rail" aria-label="Slides">
             <div className="row">
@@ -702,7 +726,7 @@ export function DeckEditor({ initial, route, demo, left, start = 0, seeded = fal
                 theme={deck.theme}
                 key={shown.id}
                 slide={shown}
-                play={preview && { steps: preview, group: 0, auto: true }}
+                play={preview && { steps: preview.steps, group: 0, auto: true, runId: preview.runId }}
                 controls={
                   preview
                     ? undefined
@@ -825,7 +849,7 @@ export function DeckEditor({ initial, route, demo, left, start = 0, seeded = fal
           }}
           preview={(id, steps) => {
             go(deck.slides.findIndex((s) => s.id === id));
-            setPreview([...steps]);
+            setPreview((prev) => ({ steps: [...steps], runId: (prev?.runId ?? 0) + 1 }));
           }}
           flush={() => queue.current}
           demo={state}

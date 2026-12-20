@@ -12,12 +12,16 @@ const ids = <T extends object>(o: T) => Object.keys(o) as [keyof T & string, ...
 const style = z
   .object({
     fontFamily: z.enum(ids(fonts)).optional(),
-    fontSize: z.number().min(10).max(400).optional(),
+    fontSize: z.number().min(8).max(400).optional(),
     bold: z.boolean().optional(),
     italic: z.boolean().optional(),
     underline: z.boolean().optional(),
+    strikethrough: z.boolean().optional(),
+    color: z.string().regex(/^#[0-9a-fA-F]{3,6}$/).optional(),
     highlight: z.boolean().optional(),
+    highlightColor: z.string().regex(/^#[0-9a-fA-F]{3,6}$/).optional(),
     align: z.enum(["left", "center", "right"]).optional(),
+    listType: z.enum(["bullet", "number", "none"]).optional(),
     callout: z.boolean().optional(),
   })
   .optional();

@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import type { EditorSlide, Selection, SlideElement, ImagePick } from "@/lib/editor/types";
-import { playback, type AnimationStep } from "@/lib/editor/animations";
+import { isExitEffect, playback, type AnimationStep } from "@/lib/editor/animations";
 import {
   chromeShapes,
   resolveLayout,
@@ -40,22 +40,37 @@ type Controls = {
   floating?: string;
   regenerate: () => void;
 };
-type Play = { steps: AnimationStep[]; group: number; auto?: boolean };
+type Play = { steps: AnimationStep[]; group: number; auto?: boolean; runId?: number };
 
 function frames({ effect, direction: d }: AnimationStep): Keyframe[] {
   const edge = d || "left";
   switch (effect) {
+    case "none":
     case "appear":
       return [{ opacity: 1 }, { opacity: 1 }];
     case "fade":
+    case "fade-in":
       return [{ opacity: 0 }, { opacity: 1 }];
+    case "fade-out":
+      return [{ opacity: 1 }, { opacity: 0 }];
     case "spin":
       return [
         { transform: "rotate(" + (d === "counterclockwise" ? 360 : -360) + "deg)" },
         { transform: "rotate(0)" },
       ];
     case "zoom":
-      return [{ transform: "scale(.1)" }, { transform: "scale(1)" }];
+    case "zoom-in":
+      return [{ transform: "scale(.15)", opacity: 0 }, { transform: "scale(1)", opacity: 1 }];
+    case "zoom-out":
+      return [{ transform: "scale(1)", opacity: 1 }, { transform: "scale(.15)", opacity: 0 }];
+    case "fly-in-left":
+      return [{ transform: "translate(-100%,0)", opacity: 0 }, { transform: "translate(0)", opacity: 1 }];
+    case "fly-in-right":
+      return [{ transform: "translate(100%,0)", opacity: 0 }, { transform: "translate(0)", opacity: 1 }];
+    case "fly-in-top":
+      return [{ transform: "translate(0,-100%)", opacity: 0 }, { transform: "translate(0)", opacity: 1 }];
+    case "fly-in-bottom":
+      return [{ transform: "translate(0,100%)", opacity: 0 }, { transform: "translate(0)", opacity: 1 }];
     case "fly_in":
       return [
         {
@@ -63,8 +78,9 @@ function frames({ effect, direction: d }: AnimationStep): Keyframe[] {
             "translate(" +
             (edge === "left" ? "-100%,0" : edge === "right" ? "100%,0" : edge === "top" ? "0,-100%" : "0,100%") +
             ")",
+          opacity: 0,
         },
-        { transform: "translate(0)" },
+        { transform: "translate(0)", opacity: 1 },
       ];
     case "wipe":
       return [
@@ -90,11 +106,13 @@ function Box({
   slide,
   controls: c,
   play,
+  listIndex,
 }: {
   element: SlideElement;
   slide: EditorSlide;
   controls?: Controls;
   play?: Play;
+  listIndex?: number;
 }) {
   const citations = e.kind === "image" ? [] : (e.text.match(/\[\d+\]/g) ?? []);
   const text = citations.length ? e.text.replace(/\[\d+\]/g, "").trimEnd() : e.text;
@@ -113,22 +131,32 @@ function Box({
         ? "Slide title"
         : e.kind;
   const steps = play && playback(play.steps, play.auto).filter((s) => s.elementId === e.id);
-  const hidden = steps?.length && steps[0].group > play!.group;
+  const firstStep = steps?.[0];
+  const lastStep = steps?.at(-1);
+  const hiddenBeforeEntry = !!(firstStep && !isExitEffect(firstStep.effect) && firstStep.group > play!.group);
+  const hiddenAfterExit = !!(lastStep && isExitEffect(lastStep.effect) && lastStep.group < play!.group);
+  const hidden = hiddenBeforeEntry || hiddenAfterExit;
   useLayoutEffect(() => {
     const box = ref.current!.parentElement!;
     if (!play) return;
     const animations: Animation[] = [];
     for (const step of playback(play.steps, play.auto)) {
       if (step.elementId !== e.id || step.group !== play.group) continue;
-      if (!animations.length && step.delay > 0) {
+      const exit = isExitEffect(step.effect);
+      if (!exit && !animations.length && step.delay > 0) {
         animations.push(box.animate([{ opacity: 0 }, { opacity: 0 }], { duration: step.delay }));
       }
       animations.push(
-        box.animate(frames(step), { duration: step.durationMs, delay: step.delay, easing: "ease-out" }),
+        box.animate(frames(step), {
+          duration: step.durationMs,
+          delay: step.delay,
+          easing: "ease-out",
+          fill: exit ? "forwards" : "none",
+        }),
       );
     }
     return () => animations.forEach((a) => a.cancel());
-  }, [play?.group, play?.steps, play?.auto, e.id]);
+  }, [play?.group, play?.steps, play?.auto, play?.runId, e.id]);
   useLayoutEffect(() => {
     if (!editing) return;
     const node = ref.current!;
@@ -183,6 +211,8 @@ function Box({
   const targeted = c?.target?.includes(e.id);
   return (
     <div
+      data-list={e.style?.listType}
+      data-list-index={listIndex}
       className={
         "element " +
         e.kind +
@@ -303,8 +333,8 @@ export function Slide({ slide, theme, controls, play }: { theme?: DeckThemeId; s
     return () => observer.disconnect();
   }, [slide, theme, controls?.target?.length, controls?.selection.kind]);
 
-  const box = (e: SlideElement) => (
-    <Box key={e.id} element={e} slide={slide} controls={controls} play={play} />
+  const box = (e: SlideElement, listIndex?: number) => (
+    <Box key={e.id} element={e} slide={slide} controls={controls} play={play} listIndex={listIndex} />
   );
   const body = slide.elements.filter((e) => e.kind === "body" || e.kind === "bullet");
   return (
@@ -344,7 +374,7 @@ export function Slide({ slide, theme, controls, play }: { theme?: DeckThemeId; s
             <Icon name="flag" />
           </span>
         )}
-        {slide.elements.filter((e) => e.kind === "title").map(box)}
+        {slide.elements.filter((e) => e.kind === "title").map((e) => box(e))}
         <div className={"columns" + (hasMediaSlot ? " illustrated" : "")}>
           <div
             className="lines"
@@ -362,9 +392,19 @@ export function Slide({ slide, theme, controls, play }: { theme?: DeckThemeId; s
                 ) + "cqw",
             }}
           >
-            {body.map(box)}
+            {(() => {
+              let num = 0;
+              return body.map((e) => {
+                if (e.style?.listType === "number" && !e.style?.callout) {
+                  num += 1;
+                  return box(e, num);
+                }
+                num = 0;
+                return box(e);
+              });
+            })()}
           </div>
-          {slide.elements.filter((e) => e.kind === "image").map(box)}
+          {slide.elements.filter((e) => e.kind === "image").map((e) => box(e))}
           {!slide.image && hasMediaSlot && (
             <div className="media-slot">
               <Icon name="image" />

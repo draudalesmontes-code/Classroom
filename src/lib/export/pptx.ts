@@ -2,6 +2,7 @@ import PptxGenJS from "pptxgenjs";
 import {
   chromeShapes,
   fonts,
+  resolveFontSizePt,
   resolveLayout,
   resolveTheme,
   SLIDE_H,
@@ -81,17 +82,29 @@ function resolveFontFace(fontFamily: TextStyle["fontFamily"], fallback: string):
 
 function runOptions(style: TextStyle | undefined, base: number, font: string, defaultAlign?: TextAlign) {
   const s = style ?? {};
-  const scale = Math.min(160, Math.max(70, s.fontSize ?? 100)) / 100;
+  const hl = s.highlightColor ? hex6(s.highlightColor) : s.highlight ? "FFE681" : undefined;
+  const color = s.color ? hex6(s.color) : hl ? "18181B" : undefined;
   return {
     fontFace: resolveFontFace(s.fontFamily, font),
-    fontSize: Math.round(base * scale),
+    fontSize: resolveFontSizePt(s.fontSize, base),
     bold: s.bold,
     italic: s.italic || undefined,
     underline: s.underline ? { style: "sng" as const } : undefined,
-    highlight: s.highlight ? "FFE681" : undefined,
+    strike: s.strikethrough ? true : undefined,
+    highlight: hl,
     align: s.align ?? defaultAlign,
-    ...(s.highlight ? { color: "18181B" } : {}),
+    ...(color ? { color } : {}),
   };
+}
+
+function resolveBullet(e: SlideElement, mode: "bullets" | "numbered" | "plain") {
+  const lt = e.style?.listType;
+  if (lt === "bullet") return { indent: 20 };
+  if (lt === "number") return { type: "number" as const };
+  if (lt === "none") return false as const;
+  if (mode === "numbered") return { type: "number" as const };
+  if (mode === "bullets" && e.kind === "bullet") return { indent: 20 };
+  return false as const;
 }
 
 type Img = { data: string; w: number; h: number } | null;
@@ -289,12 +302,7 @@ export async function deckToPptx(deck: EditorDeck, opts: { fetcher?: typeof fetc
             text: e.text,
             options: {
               ...runOptions(e.style, size, pal.body, align),
-              bullet:
-                mode === "numbered"
-                  ? { type: "number" as const }
-                  : mode === "bullets" && e.kind === "bullet"
-                    ? { indent: 20 }
-                    : false,
+              bullet: resolveBullet(e, mode),
               breakLine: true,
               paraSpaceAfter: 8,
             },
@@ -342,12 +350,7 @@ export async function deckToPptx(deck: EditorDeck, opts: { fetcher?: typeof fetc
               text: e.text,
               options: {
                 ...runOptions(e.style, size, pal.body, align),
-                bullet:
-                  mode === "numbered"
-                    ? { type: "number" as const }
-                    : mode === "bullets" && e.kind === "bullet"
-                      ? { indent: 20 }
-                      : false,
+                bullet: resolveBullet(e, mode),
                 breakLine: true,
                 paraSpaceAfter: 6,
               },

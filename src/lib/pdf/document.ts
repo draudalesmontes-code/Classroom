@@ -26,9 +26,11 @@ function css(properties: object) {
   );
 }
 
-function box(element: SlideElement) {
+function box(element: SlideElement, listIndex?: number) {
   const cls = "element " + escapeHtml(element.kind) + (element.style?.callout ? " callout" : "");
-  return `<div class="${cls}"><span style="${css(textStyle(element.style))}">${escapeHtml(element.text)}</span></div>`;
+  const listAttr = element.style?.listType ? ` data-list="${escapeHtml(element.style.listType)}"` : "";
+  const idxAttr = listIndex != null ? ` data-list-index="${listIndex}"` : "";
+  return `<div class="${cls}"${listAttr}${idxAttr}><span style="${css(textStyle(element.style))}">${escapeHtml(element.text)}</span></div>`;
 }
 
 export function deckDocument(input: {
@@ -70,9 +72,21 @@ export function deckDocument(input: {
       );
       return `<section class="slide-size"><div class="sheet" data-layout="${escapeHtml(layout)}" data-chrome="${escapeHtml(resolvedTheme.chrome)}" style="${css(themeStyle(input.theme))}">
       <div class="chrome-layer">${shapes}</div>
-      ${elements.filter((e) => e.kind === "title").map(box).join("")}
+      ${elements.filter((e) => e.kind === "title").map((e) => box(e)).join("")}
       <div class="columns${media ? " illustrated" : ""}">
-        <div class="lines" style="font-size:${size}cqw">${body.map(box).join("")}</div>
+        <div class="lines" style="font-size:${size}cqw">${(() => {
+          let num = 0;
+          return body
+            .map((e) => {
+              if (e.style?.listType === "number" && !e.style?.callout) {
+                num += 1;
+                return box(e, num);
+              }
+              num = 0;
+              return box(e);
+            })
+            .join("");
+        })()}</div>
         ${image ? `<div class="image"><img src="${escapeHtml(image.url)}" alt="${escapeHtml(image.alt)}"><small>${escapeHtml(image.sourceLine)}</small></div>` : media ? '<div class="media-slot"></div>' : ""}
       </div>
     </div></section>`;

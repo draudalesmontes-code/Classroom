@@ -224,4 +224,43 @@
     & .media-slot, & .image { grid-column: 1; grid-row: 1; }
     & .lines { grid-column: 2; grid-row: 1; }
   }
+
+  /* Explicit per-element list type overrides (Bulleted / Numbered / None) */
+  & .element[data-list="none"] {
+    margin-left: 0;
+  }
+  & .element[data-list="none"]:before {
+    display: none;
+  }
+  & .element[data-list="bullet"]:not(.callout) {
+    margin-left: 3cqw;
+  }
+  & .element[data-list="bullet"]:not(.callout):before {
+    content: "";
+    display: block;
+    position: absolute;
+    left: -3cqw;
+    top: .42em;
+    width: 1.4cqw;
+    height: 1.4cqw;
+    border-radius: 50%;
+    background: var(--slide-accent);
+  }
+  & .element[data-list="number"]:not(.callout) {
+    margin-left: 3.4cqw;
+  }
+  & .element[data-list="number"]:not(.callout):before {
+    content: attr(data-list-index) ".";
+    display: inline-block;
+    position: absolute;
+    left: -3.4cqw;
+    top: 0;
+    width: 2.8cqw;
+    height: auto;
+    border-radius: 0;
+    background: transparent;
+    color: var(--slide-accent);
+    font-weight: 800;
+    text-align: right;
+  }
 }

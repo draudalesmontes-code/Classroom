@@ -109,8 +109,10 @@ export function Panel({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(effectNotice(bounce));
 
+  const loadedDocsRef = useRef(false);
   useEffect(() => {
-    if (image && imageTab === "documents") {
+    if (image && imageTab === "documents" && !loadedDocsRef.current) {
+      loadedDocsRef.current = true;
       onLoadDocumentImages?.();
     }
   }, [image, imageTab, onLoadDocumentImages]);
@@ -220,8 +222,24 @@ export function Panel({
           : "What would you like to change?";
   const insertVerb = slide.image ? "Replace image" : "Add to slide";
 
+  const canClose = !busy && !docExtracting;
   return (
-    <aside className="dialog" role="dialog" aria-label={title}>
+    <>
+      <div
+        className="dialog-backdrop"
+        aria-hidden="true"
+        onMouseDown={(e) => {
+          e.stopPropagation();
+          if (canClose) close();
+        }}
+      />
+      <aside
+        className="dialog"
+        role="dialog"
+        aria-label={title}
+        onClick={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
+      >
       <div className="row">
         <h2>
           <Icon name={image ? "image" : "stars"} />
@@ -615,9 +633,11 @@ export function Panel({
               <div className="animation-footer row">
                 {animations.length === 1 && (
                   <button
+                    type="button"
                     disabled={!animations[0].steps.length}
                     onClick={() => preview(animations[0].slideId, animations[0].steps)}
                   >
+                    <Icon name="play" size={15} />
                     Preview
                   </button>
                 )}
@@ -641,6 +661,7 @@ export function Panel({
           )}
         </fieldset>
       )}
-    </aside>
+      </aside>
+    </>
   );
 }

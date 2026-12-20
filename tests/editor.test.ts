@@ -142,8 +142,39 @@ test("only the requested fragment changes and no file metadata reaches the provi
 test("animation vocabulary and nearest effect stay exportable", () => {
   assert.deepEqual(
     Object.values(SUPPORTED_EFFECTS).map((e) => e.label),
-    ["Appear", "Fade", "Fly in", "Zoom", "Wipe", "Spin"],
+    [
+      "None",
+      "Appear",
+      "Fade in",
+      "Fade out",
+      "Fly in from left",
+      "Fly in from right",
+      "Fly in from bottom",
+      "Fly in from top",
+      "Zoom in",
+      "Zoom out",
+      "Fade",
+      "Fly in",
+      "Zoom",
+      "Wipe",
+      "Spin",
+    ],
   );
+  for (const id of [
+    "none",
+    "appear",
+    "fade-in",
+    "fade-out",
+    "fly-in-left",
+    "fly-in-right",
+    "fly-in-bottom",
+    "fly-in-top",
+    "zoom-in",
+    "zoom-out",
+  ] as const) {
+    assert.equal(normalizeEffect(id).effect, id);
+    assert.equal(normalizeEffect(id).message, "");
+  }
   assert.deepEqual(Object.values(START), ["On click", "With previous", "After previous"]);
   assert.deepEqual(normalizeEffect("Bounce"), {
     effect: "zoom",
@@ -275,11 +306,11 @@ test("playback waits for clicks and schedules simultaneous and sequential steps"
     [
       [1, 0],
       [1, 0],
-      [1, 650],
+      [1, 600],
       [2, 0],
     ],
   );
-  assert.equal(playback(steps, true).at(-1)?.delay, 1800);
+  assert.equal(playback(steps, true).at(-1)?.delay, 1700);
 });
 
 test("replacing an image preserves its steps and deleting it removes only those steps", async () => {
