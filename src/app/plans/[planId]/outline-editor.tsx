@@ -151,24 +151,28 @@ export function OutlineEditor({
               <strong>
                 Day {index + 1} of {dayCount}
               </strong>
-              <button
-                className="icon-button move-up"
-                type="button"
-                aria-label={`Move day ${index + 1} up`}
-                disabled={index === 0}
-                onClick={() => moveDay(index, -1)}
-              >
-                <Icon name="chevron" />
-              </button>
-              <button
-                className="icon-button"
-                type="button"
-                aria-label={`Move day ${index + 1} down`}
-                disabled={index === draft.length - 1}
-                onClick={() => moveDay(index, 1)}
-              >
-                <Icon name="chevron" />
-              </button>
+              {draft.length > 1 ? (
+                <>
+                <button
+                  className="icon-button move-up"
+                  type="button"
+                  aria-label={`Move day ${index + 1} up`}
+                  disabled={index === 0}
+                  onClick={() => moveDay(index, -1)}
+                >
+                  <Icon name="chevron" />
+                </button>
+                <button
+                  className="icon-button"
+                  type="button"
+                  aria-label={`Move day ${index + 1} down`}
+                  disabled={index === draft.length - 1}
+                  onClick={() => moveDay(index, 1)}
+                >
+                  <Icon name="chevron" />
+                </button>
+                </>
+              ) : null}
               {draft.length > 1 ? (
                 <button
                   type="button"
