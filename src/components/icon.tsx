@@ -25,6 +25,8 @@ export function Icon({
       return <svg {...props}><path d="m15 5 6 6-6 6m6-6H10a6 6 0 0 0-6 6v2" /></svg>;
     case "play":
       return <svg {...props}><path d="M6 4v16l14-8z" /></svg>;
+    case "slides":
+      return <svg {...props}><path d="M3 4h18v12H3zM12 16v4m-4 0h8M7 8h6M7 12h4" /></svg>;
     case "download":
       return <svg {...props}><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5" /></svg>;
     case "image":

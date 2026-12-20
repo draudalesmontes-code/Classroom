@@ -7,6 +7,7 @@ import { loadEditorDeck, getPlan } from "@/lib/data";
 import { isUuid } from "@/lib/ids";
 import { teacherContext } from "@/lib/teacher";
 import { PrintButton } from "./print-button";
+import { PptxButton } from "@/components/editor/pptx-button";
 
 export default async function PrintPage({ params }: { params: Promise<{ planId: string; day: string }> }) {
   const { planId, day } = await params;
@@ -25,6 +26,7 @@ export default async function PrintPage({ params }: { params: Promise<{ planId: 
           Back to the deck
         </Link>
         <a className="button secondary" href={`/api/plans/${planId}/days/${dayIndex}/pdf`}>Download PDF</a>
+        <PptxButton href={`/api/plans/${planId}/days/${dayIndex}/pptx`} />
         <PrintButton />
       </div>
       {deck.slides.map((slide) => (

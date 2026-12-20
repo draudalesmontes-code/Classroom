@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { PrintButton } from "./print/print-button";
 import { Icon } from "@/components/icon";
+import { PptxButton } from "@/components/editor/pptx-button";
 import { FormatBar } from "@/components/editor/format-bar";
 import { Slide } from "@/components/editor/slide";
 import { Presenter } from "@/components/editor/presenter";
@@ -373,6 +374,11 @@ export function DeckEditor({ initial, route, demo, left, start = 0, seeded = fal
             <Icon name="play" size={16} />
             Present
           </button>
+          <PptxButton
+            className="soft"
+            href={route ? `/api/plans/${route.planId}/days/${route.day}/pptx` : undefined}
+            deck={() => h.present}
+          />
           {route ? (
             <a
               className="primary control"
