@@ -73,7 +73,7 @@ export function OutlineEditor({
   async function saveDemo(approve: boolean) {
     const result = normalizeOutline(payload());
     if (!result.ok) return setError(result.error);
-    setBusy(approve ? "Writing decks…" : "Saving…");
+    setBusy(approve ? "Writing your slides…" : "Saving…");
     setError(null);
     try {
       await onDemoSave?.(result.value, approve);
@@ -96,7 +96,7 @@ export function OutlineEditor({
       return;
     }
     for (let day = 1; day <= dayCount; day += 1) {
-      setBusy(`Writing day ${day} of ${dayCount}…`);
+      setBusy(`Writing your slides… Day ${day} of ${dayCount}…`);
       let retry = true;
       let done = false;
       for (let attempt = 0; attempt < 20 && !done; attempt += 1) {
@@ -242,18 +242,6 @@ export function OutlineEditor({
                   </button>
                 </div>
               ))}
-              <button
-                className="button secondary"
-                type="button"
-                disabled={day.points.length >= 8}
-                onClick={() =>
-                  updateDay(index, {
-                    points: [...day.points, { key: crypto.randomUUID(), text: "" }],
-                  })
-                }
-              >
-                <Icon name="plus" size={18} /> Add point
-              </button>
             </div>
           </section>
         ))}

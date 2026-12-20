@@ -811,3 +811,13 @@ textarea { min-height: 88px; resize: vertical; }
   .week-card .deck-thumb { flex-basis: auto; }
   .sunny-side { min-height: auto; }
 }
+
+.demo-mode {
+  display: block;
+  width: fit-content;
+  margin: 8px auto;
+  padding: 3px 12px;
+  color: var(--sn-accentink);
+  background: var(--sn-accentsoft);
+  border-radius: 999px;
+}

@@ -1,3 +1,4 @@
+import { themes, textStyle } from "../src/lib/editor/themes";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
@@ -67,3 +68,12 @@ function luminance(hex: string): number {
   };
   return 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0);
 }
+
+test("all six slide themes and text highlights meet AA contrast", () => {
+  assert.equal(Object.keys(themes).length, 6);
+  for (const t of Object.values(themes)) {
+    for (const color of [t.ink, t.accent]) assert.ok(contrast(color, t.background) >= 4.5, t.name);
+  }
+  const highlight = textStyle({highlight: true});
+  assert.ok(contrast(String(highlight.color), String(highlight.background)) >= 4.5);
+});

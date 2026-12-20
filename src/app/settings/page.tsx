@@ -26,7 +26,7 @@ export default async function SettingsPage({
         <div>
           <h1>Usage</h1>
           <p className="lede">
-            {status.mode === "openai"
+            {status.mode === "codex-local" ? "Local Codex is enabled." : status.mode === "openai"
               ? `OpenAI is on, using ${status.model}. Every call records the model, token counts, and an estimated cost.`
               : `The sample planner is on because OPENAI_API_KEY is empty. Add that variable in the Vercel project and Homeroom will use ${status.model}.`}
           </p>

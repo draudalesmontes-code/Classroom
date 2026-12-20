@@ -165,8 +165,9 @@ function isNextRedirect(error: unknown): boolean {
 }
 
 function applyTeachingField(formData: FormData): void {
-  const teaching = String(formData.get("teaching") ?? "");
-  if (!teaching.trim()) return;
+  const teaching = String(formData.get("teaching") ?? "").trim();
+  if (!teaching) return;
+  formData.set("teaching", teaching);
   const parsed = parseTeachingField(teaching);
   if (parsed.urls.length > 3) throw new UserError("Paste up to 3 links.");
   if (!String(formData.get("title") ?? "").trim() && parsed.title) formData.set("title", parsed.title);

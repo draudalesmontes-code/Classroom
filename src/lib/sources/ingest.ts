@@ -36,12 +36,20 @@ export async function ingestPlan(teacherId: string, formData: FormData): Promise
   if (urls.length > LIMITS.maxUrls) throw new UserError("Paste up to 3 links.");
   const files = formData.getAll("files").filter((item): item is File => item instanceof File && item.size > 0);
   if (files.length > LIMITS.maxFiles) throw new UserError("Upload up to 2 files.");
-  if (urls.length + files.length === 0) throw new UserError("Add a link or a file to draft from.");
+  const promptOnly = urls.length + files.length === 0;
+  const prompt = String(formData.get("teaching") ?? "").trim().slice(0, 4000) || title;
+  if (promptOnly && !prompt) throw new UserError("Enter a topic, paste a link or attach a file.");
   if ((await countPlans(teacherId)) >= LIMITS.maxPlans) {
     throw new UserError("This shelf already has 40 plans. Remove one from the home screen before adding another.");
   }
 
   const gathered: Gathered[] = [];
+  if (promptOnly) {
+    gathered.push({
+      kind: "text", title: "Teacher prompt", url: null, filename: null,
+      bytes: null, contentType: "text/plain", chunks: chunkPlainText(prompt, null),
+    });
+  }
   for (const url of urls) {
     if (url.length > 2000) throw new UserError("One of those links is too long.");
     try {
@@ -66,7 +74,7 @@ export async function ingestPlan(teacherId: string, formData: FormData): Promise
   }
   for (const file of files) gathered.push(await gatherFile(file));
   const total = gathered.reduce((sum, source) => sum + source.chunks.reduce((inner, chunk) => inner + chunk.text.length, 0), 0);
-  if (total < LIMITS.minPlanChars) {
+  if (!promptOnly && total < LIMITS.minPlanChars) {
     throw new UserError("Those sources are too short to plan a lesson. Try a fuller article or a longer file.");
   }
 

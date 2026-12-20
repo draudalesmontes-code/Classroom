@@ -2,7 +2,7 @@ import "server-only";
 
 import OpenAI from "openai";
 import { zodTextFormat } from "openai/helpers/zod";
-import { z, type ZodType } from "zod";
+import type { ZodType } from "zod";
 import { UserError, openAiRequestError } from "../errors";
 import { lessonContextToPrompt, requestedSlides } from "../lesson-context";
 import { repairDeck, repairOutline } from "./repair";
@@ -19,18 +19,16 @@ import type {
   SourceChunkInput,
   UsageSink,
 } from "./types";
+import { isPrompt } from "./types";
 import { LIMITS } from "../limits";
 
-import { slideEvidence, type EditorRequest } from "./editor-request";
-import type { Proposal } from "../editor/chat";
-import { citedContent } from "../editor/citations";
-import { SUPPORTED_EFFECTS } from "../editor/animations";
+import { StructuredEditor } from "./structured-editor";
 import { illustration } from "../editor/images";
 import { searchImages } from "./image-search";
 
 let client: OpenAI | null = null;
 
-export class OpenAILessonProvider implements LessonProvider {
+export class OpenAILessonProvider extends StructuredEditor implements LessonProvider {
   readonly mode = "openai" as const;
   readonly model: string;
 
@@ -38,6 +36,7 @@ export class OpenAILessonProvider implements LessonProvider {
     private readonly sink: UsageSink,
     model = configuredModel(),
   ) {
+    super();
     this.model = model;
   }
 
@@ -50,6 +49,7 @@ export class OpenAILessonProvider implements LessonProvider {
       outlineUser(input),
       6000,
     );
+    if (input.chunks.every(isPrompt)) return parsed;
     return repairOutline(outlineFromJson(parsed, input.chunks), input.dayCount, input.chunks);
   }
 
@@ -62,113 +62,8 @@ export class OpenAILessonProvider implements LessonProvider {
       deckUser(input),
       Math.max(12000, (requestedSlides(input.lessonContext) ?? 0) * 1000),
     );
+    if (input.chunks.every(isPrompt)) return parsed;
     return repairDeck(deckFromJson(parsed, input.chunks), input.chunks, requestedSlides(input.lessonContext));
-  }
-
-  private async rewrite(
-    input: EditorRequest,
-    operation: "regenerateSlides" | "regenerateElements" | "regenerateText" | "chatEdit",
-  ) {
-    const fields = input.targets.flatMap((t) => t.elements.filter((e) => e.kind !== "image"));
-    const { texts } = await this.complete(
-      operation,
-      "rewrite",
-      z.object({ texts: z.array(z.string()) }),
-      "Rewrite the targeted text following the instruction and lesson context. Preserve facts and inline citation markers. Return one string per non-image element in order. For ranges return only replacement text.",
-      JSON.stringify(input),
-      6000,
-    );
-    if (texts.length !== fields.length) throw new UserError("The rewrite did not match the selection. Try again.");
-    let i = 0;
-    return input.targets.map((t) => ({
-      ...t,
-      elements: t.elements.filter((e) => e.kind !== "image").map((e) => ({ ...e, text: texts[i++]! })),
-    }));
-  }
-
-  regenerateSlides(input: EditorRequest) {
-    return this.rewrite(input, "regenerateSlides");
-  }
-  regenerateElements(input: EditorRequest) {
-    return this.rewrite(input, "regenerateElements");
-  }
-  regenerateText(input: EditorRequest) {
-    return this.rewrite(input, "regenerateText");
-  }
-
-  async suggestAnimations(input: EditorRequest) {
-    const schema = z.object({
-      steps: z.array(
-        z.object({
-          slideId: z.string(),
-          elementId: z.string(),
-          effect: z.enum(["appear", "fade", "fly_in", "zoom", "wipe", "spin"]),
-          start: z.enum(["on_click", "with_previous", "after_previous"]),
-          direction: z.string().nullable(),
-          durationMs: z.number().int(),
-        }),
-      ),
-    });
-    const { steps } = await this.complete(
-      "suggestAnimations",
-      "animations",
-      schema,
-      "Create ordered steps for the selected elements. Use only these effects and directions: " +
-        JSON.stringify(SUPPORTED_EFFECTS),
-      JSON.stringify(input),
-      4000,
-    );
-    return input.targets.map((t) => ({
-      slideId: t.slideId,
-      steps: steps.flatMap(({ slideId, ...s }) => {
-        if (slideId !== t.slideId || !t.elements.some((e) => e.id === s.elementId)) return [];
-        const direction = SUPPORTED_EFFECTS[s.effect].directions.find((d) => d === s.direction) ?? null;
-        return [{ ...s, direction, durationMs: Math.max(0, s.durationMs) }];
-      }),
-    }));
-  }
-
-  async generateSlide(input: EditorRequest) {
-    const { sources, sourceIds } = slideEvidence(input);
-    if (!sources.length) throw new UserError("Add a source before generating a slide.");
-    const draft = await this.complete(
-      "generateSlide",
-      "new_slide",
-      z.object({
-        title: z.string(),
-        bullets: z.array(z.object({ text: z.string(), sourceIndex: z.number().int() })).min(1),
-        notes: z.string(),
-      }),
-      "Write one new lesson slide based on the targets and instruction. Respect the source policy. Support every bullet with a supplied claim and return its sourceIndex. Omit inline citation numbers.",
-      JSON.stringify({ ...input, claims: sources.map(({ claim }, sourceIndex) => ({ claim, sourceIndex })) }),
-      2000,
-    );
-    return {
-      id: crypto.randomUUID(),
-      position: input.targets.at(-1)!.position + 1,
-      locked: false,
-      ...citedContent(draft.title, draft.bullets, sources, sourceIds),
-      notes: draft.notes,
-      animations: [],
-    };
-  }
-
-  async chatEdit(input: EditorRequest): Promise<Proposal> {
-    const { add } = await this.complete(
-      "chatEdit",
-      "intent",
-      z.object({ add: z.boolean() }),
-      "Set add true if the teacher asks for a new slide, false for a rewrite.",
-      JSON.stringify(input),
-      500,
-    );
-    if (add)
-      return {
-        kind: "add_slide",
-        afterPosition: input.targets.at(-1)!.position,
-        slide: await this.generateSlide(input),
-      };
-    return { kind: "edit", targets: await this.rewrite(input, "chatEdit") };
   }
 
   async findImages(input: ImageRequest) {
@@ -213,7 +108,7 @@ export class OpenAILessonProvider implements LessonProvider {
     }
   }
 
-  private async complete<T>(
+  protected async complete<T>(
     operation: UsageEvent["operation"],
     name: string,
     schema: ZodType<T>,
@@ -274,6 +169,7 @@ function friendlyAiError(error: unknown): UserError {
 }
 
 function sourceInstruction(input: OutlineRequest | DeckRequest) {
+  if (input.chunks.every(isPrompt)) return "Use the teacher prompt and general knowledge. No sources are attached.";
   return input.lessonContext?.sourcePolicy === "general-knowledge"
     ? "You may use general knowledge to frame explanations. Ground every key point, slide title and bullet in the supplied excerpts."
     : "Use only the source excerpts. Omit unsupported facts.";
@@ -285,7 +181,7 @@ function outlineSystem(input: OutlineRequest): string {
     `Split the learning across exactly ${input.dayCount} days that build on each other.`,
     sourceInstruction(input),
     "Each day needs a short title, one or two objective sentences, and 4 key points a teacher could put on the board.",
-    "Every key point must include one or more chunk ids from the excerpts, written like c1 or c2.",
+    input.chunks.every(isPrompt) ? "Use empty chunkIds." : "Every key point must include one or more chunk ids from the excerpts, written like c1 or c2.",
     "Write plain classroom language. Short sentences.",
   ].join(" ");
 }
@@ -296,7 +192,7 @@ function deckSystem(input: DeckRequest): string {
     `Produce ${requestedSlides(input.lessonContext) ?? 10} slides.`,
     "Each slide has a title, 2 to 4 short bullets, and speaker notes of two or three sentences that tell the teacher what to say.",
     "Adapt the lesson to the requested language, level, goals and text density. Do not include URLs in speaker notes.",
-    'Every bullet and the slide title needs a citation. target is "title" or "bullet". targetIndex is 0 for the title and the bullet index for a bullet. chunkId is an excerpt id like c3. claim repeats the statement you are supporting.',
+    input.chunks.every(isPrompt) ? "Use empty citations." : 'Every bullet and the slide title needs a citation. target is "title" or "bullet". targetIndex is 0 for the title and the bullet index for a bullet. chunkId is an excerpt id like c3. claim repeats the statement you are supporting.',
     sourceInstruction(input),
     `This is day ${input.dayIndex} of ${input.dayCount}: ${input.dayTitle}.`,
   ].join(" ");

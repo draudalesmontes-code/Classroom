@@ -29,7 +29,7 @@ export default async function PrintPage({ params }: { params: Promise<{ planId: 
       </div>
       {deck.slides.map((slide) => (
         <div className="print-slide" key={slide.id}>
-          <Slide slide={slide} />
+          <Slide theme={deck.theme} slide={slide} />
         </div>
       ))}
     </div>

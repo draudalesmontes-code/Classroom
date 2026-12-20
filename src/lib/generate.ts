@@ -1,7 +1,7 @@
 import "server-only";
 
 import { aiStatus, getLessonProvider } from "./ai";
-import type { DeckDraft } from "./ai/types";
+import { isPrompt, type DeckDraft } from "./ai/types";
 import {
   claimDay,
   claimOutline,
@@ -111,7 +111,7 @@ export async function writeDay(
       otherDayTitles: outline.filter((item) => item.dayIndex !== dayIndex).map((item) => item.title),
       chunks,
     });
-    const slides = citedSlides(deck, chunks, requestedSlides(lessonContext));
+    const slides = citedSlides(deck, chunks.filter(c => !isPrompt(c)), provider.mode === "codex-local" ? 5 : requestedSlides(lessonContext));
     const inserted = await insertDeck(teacherId, planId, dayIndex, deck.title || day.title, slides);
     if (!inserted) {
       const existing = await getDeck(teacherId, planId, dayIndex);
@@ -147,6 +147,7 @@ function citedSlides(
   const byId = new Map(chunks.map((chunk) => [chunk.id, chunk]));
   if (deck.slides.length < minimum) throw new UserError("The deck came back too short. Try again.");
   return deck.slides.map((slide) => {
+    if (!chunks.length) return { ...slide, citations: [] };
     const citations = slide.citations.filter((citation) => byId.has(citation.chunkId));
     for (let index = 0; index < slide.bullets.length; index += 1) {
       if (!citations.some((citation) => citation.target === "bullet" && citation.targetIndex === index)) {

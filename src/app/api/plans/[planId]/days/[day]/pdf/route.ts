@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getDeck, getPlan } from "@/lib/data";
+import { loadEditorDeck, getPlan } from "@/lib/data";
 import { isUuid } from "@/lib/ids";
 import { deckDocument } from "@/lib/pdf/document";
 import { renderSlidesPdf } from "@/lib/pdf/render";
@@ -21,7 +21,7 @@ export async function GET(_request: Request, context: { params: Promise<{ planId
   if (!plan || dayIndex < 1 || dayIndex > plan.dayCount) {
     return NextResponse.json({ error: "Not found." }, { status: 404 });
   }
-  const deck = await getDeck(session.teacher.id, planId, dayIndex);
+  const deck = await loadEditorDeck(session.teacher.id, planId, dayIndex);
   if (!deck || deck.slides.length === 0) {
     return NextResponse.json({ error: "That day is not written yet." }, { status: 404 });
   }
@@ -32,7 +32,8 @@ export async function GET(_request: Request, context: { params: Promise<{ planId
         dayIndex,
         dayCount: plan.dayCount,
         deckTitle: deck.title,
-        slides: deck.slides.map((slide) => ({ title: slide.title, bullets: slide.bullets })),
+        theme: deck.theme,
+        slides: deck.slides,
       }),
     );
     return new NextResponse(Buffer.from(bytes), {

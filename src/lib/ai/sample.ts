@@ -1,3 +1,4 @@
+import { isPrompt } from "./types";
 import { MockEditor } from "./mock-editor";
 import { requestedSlides } from "../lesson-context";
 import { repairDeck, repairOutline, bestChunk } from "./repair";
@@ -10,6 +11,15 @@ export class SampleLessonProvider extends MockEditor implements LessonProvider {
 
   async generateOutline(input: OutlineRequest): Promise<OutlineDraft> {
     const chunks = input.chunks.map((chunk) => ({ id: chunk.id, text: chunk.text }));
+    if (input.chunks.every(isPrompt)) {
+      const title = input.titleHint.slice(0, 140) || input.chunks[0]?.text || "Lesson";
+      const days = Array.from({ length: input.dayCount }, (_, i) => ({
+        title: input.dayCount === 1 ? title : `${title.slice(0, 125)} · Day ${i + 1}`,
+        objectives: input.lessonContext?.learningGoals || `Explain ${title} using an example.`,
+        points: [`What do we know about ${title}?`, "Compare two examples.", "Explain your reasoning to a partner."].map(text => ({text, chunkIds: []})),
+      }));
+      return { title, days };
+    }
     const pool = claimPool(chunks);
     const days = Array.from({ length: input.dayCount }, (_, index) => {
       const slice = take(pool, index, input.dayCount, 4);
@@ -33,6 +43,14 @@ export class SampleLessonProvider extends MockEditor implements LessonProvider {
 
   async generateDeck(input: DeckRequest): Promise<DeckDraft> {
     const chunks = input.chunks.map((chunk) => ({ id: chunk.id, text: chunk.text }));
+    if (input.chunks.every(isPrompt)) {
+      const prompts = [input.objectives, ...input.points, "What questions remain?", "Summarize your learning."].filter(Boolean);
+      return { title: input.dayTitle, slides: Array.from({length: requestedSlides(input.lessonContext) ?? 8}, (_, i) => ({
+        title: i ? prompts[(i - 1) % prompts.length] : input.dayTitle,
+        bullets: [input.dayTitle, prompts[i % prompts.length]],
+        notes: input.objectives, citations: [],
+      })) };
+    }
     const pool = rotate(claimPool(chunks), input.dayIndex, input.dayCount);
     const slides: SlideDraft[] = [];
     const approved = input.points

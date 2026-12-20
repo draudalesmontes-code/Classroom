@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { EditorSlide, Selection, SlideElement, ImagePick } from "@/lib/editor/types";
 import { playback, type AnimationStep } from "@/lib/editor/animations";
+import { themeStyle, textStyle, type DeckThemeId } from "@/lib/editor/themes";
 import { Icon } from "../icon";
 import leaf from "./Leaf_Tissue_Structure.webp";
 import cell from "./Chloroplast.webp";
@@ -180,6 +181,7 @@ function Box({
         key={editing ? "edit" : "read"}
         ref={ref}
         className="box"
+        style={image ? undefined : textStyle(e.style)}
         tabIndex={c ? 0 : undefined}
         role={c ? (image ? "button" : "textbox") : undefined}
         aria-label={c ? label : undefined}
@@ -258,7 +260,7 @@ function Box({
   );
 }
 
-export function Slide({ slide, controls, play }: { slide: EditorSlide; controls?: Controls; play?: Play }) {
+export function Slide({ slide, theme, controls, play }: { theme?: DeckThemeId; slide: EditorSlide; controls?: Controls; play?: Play }) {
   const sheet = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const node = sheet.current!;
@@ -278,7 +280,7 @@ export function Slide({ slide, controls, play }: { slide: EditorSlide; controls?
     const observer = new ResizeObserver(fit);
     observer.observe(node);
     return () => observer.disconnect();
-  }, [slide, controls?.target?.length, controls?.selection.kind]);
+  }, [slide, theme, controls?.target?.length, controls?.selection.kind]);
 
   const box = (e: SlideElement) => (
     <Box key={e.id} element={e} slide={slide} controls={controls} play={play} />
@@ -288,6 +290,8 @@ export function Slide({ slide, controls, play }: { slide: EditorSlide; controls?
     <div className="slide-size">
       <div
         ref={sheet}
+        data-layout={slide.layout ?? "title-bullets"}
+        style={themeStyle(theme)}
         className={
           "sheet" +
           (controls ? " editable" : "") +
@@ -302,7 +306,7 @@ export function Slide({ slide, controls, play }: { slide: EditorSlide; controls?
           </span>
         )}
         {slide.elements.filter((e) => e.kind === "title").map(box)}
-        <div className={"columns" + (slide.image ? " illustrated" : "")}>
+        <div className={"columns" + (slide.image || slide.layout === "image-text" ? " illustrated" : "")}>
           <div
             className="lines"
             style={{
@@ -322,6 +326,7 @@ export function Slide({ slide, controls, play }: { slide: EditorSlide; controls?
             {body.map(box)}
           </div>
           {slide.elements.filter((e) => e.kind === "image").map(box)}
+          {!slide.image && slide.layout === "image-text" && <div className="media-slot"><Icon name="image" /></div>}
         </div>
       </div>
     </div>

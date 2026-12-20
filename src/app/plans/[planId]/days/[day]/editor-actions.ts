@@ -3,7 +3,8 @@
 import { teacherContext, sessionMessage } from "@/lib/teacher";
 import { loadEditorDeck, loadLessonContext, saveEditorDeck, logUsage, monthlyImageAllowance } from "@/lib/data";
 import { UserError } from "@/lib/errors";
-import { getLessonProvider } from "@/lib/ai";
+import { CodexLessonProvider } from "@/lib/ai/codex-local";
+import { aiStatus, getLessonProvider } from "@/lib/ai";
 import { MockEditor } from "@/lib/ai/mock-editor";
 import { editorRequest } from "@/lib/ai/editor-request";
 import { assertBudget } from "@/lib/generate";
@@ -50,7 +51,7 @@ export async function ask(
     if (!demo) await assertBudget(uid);
     // Demos always run locally, even when a development key is configured.
     const provider = demo
-      ? new MockEditor()
+      ? aiStatus().mode === "codex-local" ? new CodexLessonProvider() : new MockEditor()
       : getLessonProvider((event) => logUsage(uid, source.planId, event));
     switch (operation) {
       case "search":

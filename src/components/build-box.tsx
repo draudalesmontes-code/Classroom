@@ -52,16 +52,24 @@ export function BuildBox({
         className="stack"
         onSubmit={async (event) => {
           event.preventDefault();
+          const sample = (event.nativeEvent as SubmitEvent).submitter?.id === "try-demo";
+          setManual(false);
+          if (!sample && !teaching.trim() && !fileNames.length) {
+            setError(onDemoBuild ? "Enter a topic or try the sample lesson." : "Enter a topic, paste a link or attach a file.");
+            return;
+          }
           setPending("ai");
           setError(null);
           if (onDemoBuild) {
             const form = new FormData(event.currentTarget);
-            const submitter = (event.nativeEvent as SubmitEvent).submitter;
-            if (submitter?.id === "try-demo") form.set("days", "3");
+            if (sample) {
+              form.set("days", "3");
+              form.set("useSample", "1");
+            }
             try {
               await onDemoBuild(form);
             } catch {
-              setError("The sample could not be opened. Please try again.");
+              setError("Could not draft your outline. Please try again.");
               setPending(null);
             }
             return;
@@ -84,7 +92,7 @@ export function BuildBox({
           <textarea
             id="teaching"
             name="teaching"
-            placeholder={onDemoBuild ? "The water cycle" : "Links and PDFs are welcome"}
+            placeholder="What are you teaching today? e.g. Causes of World War I, Fractions for 4th grade..."
             maxLength={4000}
             value={teaching}
             onChange={(event) => setTeaching(event.target.value)}
@@ -114,8 +122,8 @@ export function BuildBox({
         <p className="attach-note">
           <Icon name="clip" size={15} />
           {onDemoBuild
-            ? "This demo uses the USGS water cycle reading. Enter a working title or use the sample title."
-            : "Links and PDFs welcome · up to 3 links and 2 files"}
+            ? "Type any topic or statement to build a deck"
+            : "Type any topic or statement · optional: up to 3 links and 2 files"}
         </p>
         {fileNames.length > 0 ? <p className="fine">Attached: {fileNames.join(", ")}</p> : null}
         {mode === "week" ? (
@@ -161,7 +169,7 @@ export function BuildBox({
           <div className="build-buttons">
             <button className="button" type="submit" disabled={pending !== null}>
               <Icon name="spark" size={20} color="var(--sn-primaryink)" />
-              {pending === "ai" ? "Reading sources…" : mode === "week" ? "Build my week" : "Build my deck"}
+              {pending === "ai" ? "Drafting your outline…" : mode === "week" ? "Build my week" : "Build my deck"}
             </button>
             {!onDemoBuild && (
               <button
@@ -297,7 +305,7 @@ export function BuildBox({
               </button>
             </form>
           )}
-          <p className="fine">A public-domain water cycle lesson, three days, so you can see a finished plan.</p>
+          <p className="fine">Explore a finished three-day plan.</p>
         </div>
       ) : null}
     </section>

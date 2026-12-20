@@ -45,6 +45,7 @@ export type SlideDraft = {
   title: string;
   bullets: string[];
   notes: string;
+  layout?: import("../editor/themes").SlideLayoutId;
   citations: CitationDraft[];
 };
 
@@ -61,6 +62,7 @@ export type OutlineRequest = {
 };
 
 export type DeckRequest = {
+  teacherPrompt?: string;
   planTitle: string;
   dayIndex: number;
   dayCount: number;
@@ -98,8 +100,12 @@ export type UsageEvent = {
 export type UsageSink = (event: UsageEvent) => Promise<void>;
 
 export interface LessonProvider extends EditorProvider {
-  readonly mode: "openai" | "sample";
+  readonly mode: "openai" | "codex-local" | "sample";
   readonly model: string;
   generateOutline(input: OutlineRequest): Promise<OutlineDraft>;
   generateDeck(input: DeckRequest): Promise<DeckDraft>;
+}
+
+export function isPrompt(chunk: SourceChunkInput) {
+  return chunk.sourceKind === "text" && !chunk.filename && chunk.sourceTitle === "Teacher prompt";
 }

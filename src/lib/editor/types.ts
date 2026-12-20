@@ -1,7 +1,20 @@
 import type { CitationRecord } from "../data";
 import type { AnimationStep } from "./animations";
 
+import type { DeckThemeId, SlideLayoutId, fonts } from "./themes";
+
+export type FontFamilyId = keyof typeof fonts;
+export type TextStyle = {
+  fontFamily?: FontFamilyId;
+  fontSize?: number;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  highlight?: boolean;
+};
+
 export type SlideElement = {
+  style?: TextStyle;
   id: string;
   kind: "title" | "body" | "bullet" | "image";
   text: string;
@@ -20,6 +33,7 @@ export type ImagePick = {
 };
 // Positions are zero-based, matching slides.position.
 export type EditorSlide = {
+  layout?: SlideLayoutId;
   id: string;
   position: number;
   locked: boolean;
@@ -30,7 +44,7 @@ export type EditorSlide = {
   citations: CitationRecord[];
   animations: AnimationStep[];
 };
-export type EditorDeck = { id: string; title: string; slides: EditorSlide[] };
+export type EditorDeck = { theme?: DeckThemeId; id: string; title: string; slides: EditorSlide[] };
 export type Selection =
   | { kind: "none" }
   | { kind: "slides"; slideIds: string[] }

@@ -6,11 +6,13 @@ import { Slide } from "./slide";
 
 export function Presenter({
   slide,
+  theme,
   total,
   go,
   mark,
   exit,
 }: {
+  theme?: import("@/lib/editor/themes").DeckThemeId;
   slide: EditorSlide;
   total: number;
   go: (index: number) => void;
@@ -49,7 +51,7 @@ export function Presenter({
   return (
     <div className="presenter" role="dialog" aria-label="Presentation">
       <div onClick={next}>
-        <Slide slide={slide} play={{ steps: slide.animations, group }} />
+        <Slide theme={theme} slide={slide} play={{ steps: slide.animations, group }} />
       </div>
       <div className="row">
         <button aria-label="Previous" onClick={back}>

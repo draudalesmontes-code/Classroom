@@ -7,7 +7,18 @@ export async function renderSlidesPdf(html: string): Promise<Uint8Array> {
   const browser = await launchBrowser();
   try {
     const page = await browser.newPage();
+    await page.setJavaScriptEnabled(false);
     await page.setContent(html, { waitUntil: "load" });
+    await page.evaluate(() => {
+      for (const sheet of document.querySelectorAll<HTMLElement>(".sheet")) {
+        const columns = sheet.querySelector<HTMLElement>(".columns");
+        if (!columns) continue;
+        const bottom = sheet.getBoundingClientRect().bottom - sheet.clientWidth * 0.03;
+        for (let scale = .95; scale > .15 && columns.getBoundingClientRect().bottom > bottom; scale -= .05) {
+          for (const el of sheet.querySelectorAll<HTMLElement>(".title,.lines")) el.style.zoom = String(scale);
+        }
+      }
+    });
     const pdf = await page.pdf({
       width: "13.333in",
       height: "7.5in",

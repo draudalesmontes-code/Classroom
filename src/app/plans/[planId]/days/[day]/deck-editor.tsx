@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { PrintButton } from "./print/print-button";
 import { Icon } from "@/components/icon";
+import { FormatBar } from "@/components/editor/format-bar";
 import { Slide } from "@/components/editor/slide";
 import { Presenter } from "@/components/editor/presenter";
 import { history, push, redo, undo, type History } from "@/lib/editor/history";
@@ -266,7 +267,7 @@ export function DeckEditor({ initial, route, demo, left, start = 0, seeded = fal
         </div>
         {deck.slides.map((slide) => (
           <div className="print-slide" key={slide.id}>
-            <Slide slide={slide} />
+            <Slide theme={deck.theme} slide={slide} />
           </div>
         ))}
       </div>
@@ -454,6 +455,8 @@ export function DeckEditor({ initial, route, demo, left, start = 0, seeded = fal
             </button>
           </div>
         )}
+        <FormatBar deck={deck} slide={slide} selection={selection} disabled={!!pending}
+          change={change} setTheme={theme => commit(push(h, { ...deck, theme }))} />
         <div className="layout">
           <aside className="rail" aria-label="Slides">
             <div className="row">
@@ -493,7 +496,7 @@ export function DeckEditor({ initial, route, demo, left, start = 0, seeded = fal
                   aria-label={"Slide " + (i + 1) + (s.locked ? ", locked" : "")}
                   onClick={() => jump(i)}
                 >
-                  <Slide slide={s} />
+                  <Slide theme={deck.theme} slide={s} />
                   {s.locked && (
                     <span className="pin">
                       <Icon name="lock" size={15} />
@@ -536,6 +539,7 @@ export function DeckEditor({ initial, route, demo, left, start = 0, seeded = fal
             {pending && <strong className="preview-label">Preview - not saved yet</strong>}
             <div className={"canvas" + (pending || inserted ? " inserted" : "")}>
               <Slide
+                theme={deck.theme}
                 key={shown.id}
                 slide={shown}
                 play={preview && { steps: preview, group: 0, auto: true }}
@@ -680,6 +684,7 @@ export function DeckEditor({ initial, route, demo, left, start = 0, seeded = fal
       )}
       {present && (
         <Presenter
+          theme={deck.theme}
           key={slide.id}
           slide={slide}
           total={deck.slides.length}
@@ -691,7 +696,7 @@ export function DeckEditor({ initial, route, demo, left, start = 0, seeded = fal
       {!route && !demo && (
         <div className="printing">
           {deck.slides.map((s) => (
-            <Slide key={s.id} slide={s} />
+            <Slide theme={deck.theme} key={s.id} slide={s} />
           ))}
         </div>
       )}

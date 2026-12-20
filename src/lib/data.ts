@@ -710,6 +710,13 @@ async function unwrapList<T>(result: { data: T[] | null; error: { message: strin
   return result.data ?? [];
 }
 
+// The editor RPC stores the elements array verbatim. Keep design metadata on
+// its first element so legacy decks and the existing schema remain valid.
+type StoredElement = SlideElement & { design?: {
+  theme?: EditorDeck["theme"];
+  layout?: EditorDeck["slides"][number]["layout"];
+} };
+
 export async function loadEditorDeck(userId: string, planId: string, day: number): Promise<EditorDeck | null> {
   const deck = await getDeck(userId, planId, day);
   if (!deck) return null;
@@ -729,7 +736,7 @@ export async function loadEditorDeck(userId: string, planId: string, day: number
         id: string;
         locked: boolean;
         marked: boolean;
-        elements: SlideElement[] | null;
+        elements: StoredElement[] | null;
         image: ImagePick | ImagePick[] | null;
         animations: (AnimationStep & { position: number })[];
       }[],
@@ -739,6 +746,7 @@ export async function loadEditorDeck(userId: string, planId: string, day: number
   return {
     id: deck.id,
     title: deck.title,
+    theme: rows[0]?.elements?.[0]?.design?.theme,
     slides: deck.slides.map((slide) => {
       const row = rows.find((r) => r.id === slide.id);
       if (!row) throw new UserError("The deck changed. Refresh and try again.");
@@ -755,7 +763,8 @@ export async function loadEditorDeck(userId: string, planId: string, day: number
         marked: row.marked,
         notes: slide.notes,
         citations: slide.citations,
-        elements: row.elements ?? textElements(blank ? "" : slide.title, slide.bullets),
+        layout: row.elements?.[0]?.design?.layout,
+        elements: row.elements?.map(({ design, ...element }) => element) ?? textElements(blank ? "" : slide.title, slide.bullets),
         image: Array.isArray(row.image) ? row.image[0] : (row.image ?? undefined),
         animations: row.animations.sort((a, b) => a.position - b.position),
       };
@@ -764,7 +773,13 @@ export async function loadEditorDeck(userId: string, planId: string, day: number
 }
 
 export async function saveEditorDeck(userId: string, deck: EditorDeck) {
-  await call(await userClient(userId), "save_editor_deck", { p_deck_id: deck.id, p_title: deck.title, p_slides: deck.slides });
+  const slides = deck.slides.map(slide => ({
+    ...slide,
+    elements: slide.elements.map((element, index) => index ? element : {
+      ...element, design: { theme: deck.theme, layout: slide.layout },
+    }),
+  }));
+  await call(await userClient(userId), "save_editor_deck", { p_deck_id: deck.id, p_title: deck.title, p_slides: slides });
 }
 
 export async function monthlyImageAllowance(userId: string, now = new Date()) {

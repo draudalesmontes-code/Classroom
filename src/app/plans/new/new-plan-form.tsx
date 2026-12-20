@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { createPlan } from "@/app/actions";
 
-export function NewPlanForm({ mode, model }: { mode: "openai" | "sample"; model: string }) {
+export function NewPlanForm({ mode, model }: { mode: "openai" | "sample" | "codex-local"; model: string }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -27,7 +27,7 @@ export function NewPlanForm({ mode, model }: { mode: "openai" | "sample"; model:
     >
       <label>
         Plan title
-        <input type="text" name="title" placeholder="Optional, such as The water cycle" maxLength={140} />
+        <input type="text" name="title" placeholder="Topic or lesson title" maxLength={140} />
       </label>
       <fieldset className="stack">
         <legend>Public pages</legend>
@@ -68,7 +68,7 @@ export function NewPlanForm({ mode, model }: { mode: "openai" | "sample"; model:
         </div>
       </fieldset>
       <p className="fine">
-        {mode === "openai"
+        {mode === "codex-local" ? "Homeroom drafts with the local Codex CLI." : mode === "openai"
           ? `Homeroom sends the page text to OpenAI (${model}) to draft the outline and decks.`
           : "No OpenAI key is set, so Homeroom arranges a sample outline from the page text on this server."}
       </p>
@@ -78,7 +78,7 @@ export function NewPlanForm({ mode, model }: { mode: "openai" | "sample"; model:
         </p>
       ) : null}
       <button className="button" type="submit" disabled={pending} data-testid="draft-outline">
-        {pending ? "Reading sources…" : "Draft the outline"}
+        {pending ? "Drafting your outline…" : "Draft the outline"}
       </button>
     </form>
   );
