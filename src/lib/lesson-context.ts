@@ -48,6 +48,7 @@ export const lessonContextSchema = z.object({
   keyVocabulary: z.string().max(800).nullable(),
   curriculum: z.string().max(2000).nullable(),
   sourcePolicy: z.enum(["sources-only", "general-knowledge"]).nullable(),
+  teachingStyle: z.string().max(1600).nullable().optional().default(null),
 });
 
 export type LessonContext = z.infer<typeof lessonContextSchema>;
@@ -69,6 +70,7 @@ export function emptyLessonContext(): LessonContext {
     keyVocabulary: null,
     curriculum: null,
     sourcePolicy: null,
+    teachingStyle: null,
   };
 }
 
@@ -86,7 +88,8 @@ export function isLessonContextEmpty(context: LessonContext): boolean {
     context.priorKnowledge === null &&
     context.keyVocabulary === null &&
     context.curriculum === null &&
-    context.sourcePolicy === null
+    context.sourcePolicy === null &&
+    (context.teachingStyle ?? null) === null
   );
 }
 
@@ -129,10 +132,11 @@ export function lessonContextFromForm(
     dayCount: options.dayCount ?? null,
     sourceLinks: links,
     sourceFiles: [],
-    priorKnowledge: textOrNull(read("priorKnowledge"), 800),
+    priorKnowledge: textOrNull(read("extraInstructions") ?? read("priorKnowledge"), 800),
     keyVocabulary: textOrNull(read("keyVocabulary"), 800),
     curriculum: textOrNull(read("curriculum"), 2000),
     sourcePolicy: policy === "sources-only" || policy === "general-knowledge" ? policy : null,
+    teachingStyle: textOrNull(read("teachingStyle"), 1600),
   };
   if (density && candidate.textDensity === null) return { ok: false, error: "Choose a text density from the list." };
   if (policy && candidate.sourcePolicy === null) return { ok: false, error: "Choose how sources should be used." };
@@ -166,10 +170,11 @@ export function lessonContextToPrompt(context: LessonContext | null | undefined)
     lines.push("Sources:");
     for (const source of sources) lines.push(`- ${source}`);
   }
-  if (context.priorKnowledge) lines.push(`Prior knowledge: ${context.priorKnowledge}`);
+  if (context.priorKnowledge) lines.push(`Extra instructions: ${context.priorKnowledge}`);
   if (context.keyVocabulary) lines.push(`Key vocabulary: ${context.keyVocabulary}`);
   if (context.curriculum) lines.push(`Curriculum or standard: ${context.curriculum}`);
   if (context.sourcePolicy === "sources-only") lines.push("Use only my sources");
   if (context.sourcePolicy === "general-knowledge") lines.push("May add general knowledge");
+  if (context.teachingStyle) lines.push(`Teacher's style sample: ${context.teachingStyle}`);
   return lines.join("\n");
 }

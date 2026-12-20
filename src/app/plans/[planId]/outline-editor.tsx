@@ -21,6 +21,7 @@ export function OutlineEditor({
   sample,
   model,
   defaultSlides = 12,
+  allowAddDay = days.length > 1,
 }: {
   planId: string;
   title: string;
@@ -31,6 +32,8 @@ export function OutlineEditor({
   model: string;
   /** Starting slide count per day, from class length (about 1 slide per 3:45). */
   defaultSlides?: number;
+  /** Hide "Add day" when single-deck (1-day) generation was selected. */
+  allowAddDay?: boolean;
 }) {
   const startSlides = clampSlideCount(defaultSlides) ?? 12;
   const router = useRouter();
@@ -251,28 +254,30 @@ export function OutlineEditor({
             </div>
           </section>
         ))}
-        <button
-          className="button secondary"
-          type="button"
-          disabled={dayCount >= 5 || !!busy}
-          onClick={() =>
-            setDraft([
-              ...draft,
-              {
-                key: crypto.randomUUID(),
-                title: "",
-                objectives: "",
-                points: ["Introduce the idea", "Guided practice", "Check for understanding"].map((text) => ({
+        {allowAddDay ? (
+          <button
+            className="button secondary"
+            type="button"
+            disabled={dayCount >= 5 || !!busy}
+            onClick={() =>
+              setDraft([
+                ...draft,
+                {
                   key: crypto.randomUUID(),
-                  text,
-                })),
-                slideCount: startSlides,
-              },
-            ])
-          }
-        >
-          <Icon name="plus" size={18} /> Add day
-        </button>
+                  title: "",
+                  objectives: "",
+                  points: ["Introduce the idea", "Guided practice", "Check for understanding"].map((text) => ({
+                    key: crypto.randomUUID(),
+                    text,
+                  })),
+                  slideCount: startSlides,
+                },
+              ])
+            }
+          >
+            <Icon name="plus" size={18} /> Add day
+          </button>
+        ) : null}
       </fieldset>
       {error ? (
         <p className="alert" role="alert">

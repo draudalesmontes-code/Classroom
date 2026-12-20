@@ -10,6 +10,7 @@ import { textElements, type DocumentImage, type EditorDeck } from "@/lib/editor/
 import { UserError } from "@/lib/errors";
 import { normalizeOutline, type OutlineInput } from "@/lib/forms";
 import { lessonContextFromForm, readLessonContext, type LessonContext } from "@/lib/lesson-context";
+import { extractStyleSample, formatStyleSamplePrompt } from "@/lib/sources/style-sample";
 
 type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 export type DemoContext = LessonContext & { prompt?: string };
@@ -38,7 +39,18 @@ export async function buildSample(form: FormData): Promise<Result<DemoPlan>> {
     const parsed = lessonContextFromForm(form, { prefix: "more", dayCount });
     if (!parsed.ok || !parsed.value) throw new UserError("Choose between one and five days.");
     const { prompt, chunks, titles, documentImages } = await gatherDemoSources(form);
-    const context: DemoContext = { ...parsed.value, topic: prompt.slice(0, 140), prompt };
+    const rawStyle = form.get("styleSample");
+    let teachingStyle = parsed.value.teachingStyle ?? null;
+    if (
+      rawStyle &&
+      typeof rawStyle === "object" &&
+      "arrayBuffer" in rawStyle &&
+      (rawStyle as File).size > 0
+    ) {
+      const sampleStyle = await extractStyleSample(rawStyle as File);
+      teachingStyle = formatStyleSamplePrompt(sampleStyle);
+    }
+    const context: DemoContext = { ...parsed.value, topic: prompt.slice(0, 140), teachingStyle, prompt };
     const draft = await planner().generateOutline({ dayCount, titleHint: prompt, chunks, lessonContext: context });
     const outline = {
       title: draft.title,

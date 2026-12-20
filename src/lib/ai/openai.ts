@@ -182,7 +182,12 @@ function outlineSystem(input: OutlineRequest): string {
     "Each day needs a short title, one or two objective sentences, and 4 key points a teacher could put on the board.",
     input.chunks.every(isPrompt) ? "Use empty chunkIds." : "Every key point must include one or more chunk ids from the excerpts, written like c1 or c2.",
     "Write plain classroom language. Short sentences.",
-  ].join(" ");
+    input.lessonContext?.teachingStyle
+      ? "Mirror the pacing, tone, heading style, and structure described in the teacher's style sample."
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 function deckSystem(input: DeckRequest): string {
@@ -194,7 +199,12 @@ function deckSystem(input: DeckRequest): string {
     input.chunks.every(isPrompt) ? "Use empty citations." : 'Every bullet and the slide title needs a citation. target is "title" or "bullet". targetIndex is 0 for the title and the bullet index for a bullet. chunkId is an excerpt id like c3. claim repeats the statement you are supporting.',
     sourceInstruction(input),
     `This is day ${input.dayIndex} of ${input.dayCount}: ${input.dayTitle}.`,
-  ].join(" ");
+    input.lessonContext?.teachingStyle
+      ? "Mirror the pacing, tone, heading style, and bullet density described in the teacher's style sample."
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 function outlineUser(input: OutlineRequest): string {

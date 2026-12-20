@@ -56,7 +56,7 @@ test("unset lesson context is omitted rather than defaulted", () => {
   assert.match(prompt, /- https:\/\/example.com\/water/);
   assert.match(prompt, /- notes.pdf/);
   assert.equal(prompt.includes("teacher/plan/notes.pdf"), false);
-  assert.match(prompt, /Prior knowledge: They know rain/);
+  assert.match(prompt, /Extra instructions: They know rain/);
   assert.match(prompt, /Key vocabulary: condensation/);
   assert.match(prompt, /Curriculum or standard: NGSS/);
   assert.match(prompt, /Use only my sources/);

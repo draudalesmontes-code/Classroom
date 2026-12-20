@@ -1,11 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { Icon } from "@/components/icon";
 import { createPlan } from "@/app/actions";
 
 export function NewPlanForm({ mode, model }: { mode: "openai" | "sample" | "codex-local"; model: string }) {
   const router = useRouter();
+  const styleRef = useRef<HTMLInputElement>(null);
+  const [styleFile, setStyleFile] = useState<File | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -16,7 +19,10 @@ export function NewPlanForm({ mode, model }: { mode: "openai" | "sample" | "code
         event.preventDefault();
         setPending(true);
         setError(null);
-        const result = await createPlan(new FormData(event.currentTarget));
+        const data = new FormData(event.currentTarget);
+        data.delete("styleSample");
+        if (styleFile) data.set("styleSample", styleFile);
+        const result = await createPlan(data);
         if (!result.ok) {
           setError(result.error);
           setPending(false);
@@ -50,6 +56,49 @@ export function NewPlanForm({ mode, model }: { mode: "openai" | "sample" | "code
         <input type="file" name="files" accept=".pdf,.txt,application/pdf,text/plain" multiple />
         <span className="fine">Up to two files. PDF text is extracted. Plain text should be a .txt file.</span>
       </label>
+      <section className="attach-docs style-sample" aria-labelledby="new-plan-style-title">
+        <h3 id="new-plan-style-title" className="attach-docs-title">Teaching style sample (optional)</h3>
+        <div className="attach-docs-row">
+          <button
+            className="attach-docs-button"
+            type="button"
+            onClick={() => styleRef.current?.click()}
+          >
+            <Icon name="upload" size={18} />
+            {styleFile ? "Replace .pptx or .pdf" : "Upload .pptx or .pdf"}
+          </button>
+        </div>
+        <input
+          ref={styleRef}
+          className="visually-hidden"
+          type="file"
+          name="styleSample"
+          accept=".pptx,.pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/pdf"
+          onChange={(event) => {
+            const picked = event.target.files?.[0] ?? null;
+            event.target.value = "";
+            if (picked) setStyleFile(picked);
+          }}
+        />
+        <p className="attach-docs-help">
+          Upload a PowerPoint (.pptx) or PDF of your own slides so Homeroom matches your pacing, tone, and structure.
+        </p>
+        {styleFile ? (
+          <ul className="attach-docs-list">
+            <li className="attach-docs-chip">
+              <span className="attach-docs-name">{styleFile.name}</span>
+              <button
+                type="button"
+                className="attach-docs-remove"
+                aria-label={"Remove " + styleFile.name}
+                onClick={() => setStyleFile(null)}
+              >
+                <Icon name="x" size={14} /> Remove
+              </button>
+            </li>
+          </ul>
+        ) : null}
+      </section>
       <fieldset>
         <legend>How many days?</legend>
         <div className="day-picker">

@@ -22,11 +22,13 @@ export function BuildBox({
 }) {
   const router = useRouter();
   const filesRef = useRef<HTMLInputElement>(null);
+  const styleFileRef = useRef<HTMLInputElement>(null);
   const [mode, setMode] = useState<"deck" | "week">("deck");
   const [days, setDays] = useState(5);
   const [teaching, setTeaching] = useState("");
   const [sectionId, setSectionId] = useState(selectedSection ?? "");
   const [files, setFiles] = useState<File[]>([]);
+  const [styleFile, setStyleFile] = useState<File | null>(null);
   const [more, setMore] = useState(false);
   const [manual, setManual] = useState(false);
   const [moreMinutes, setMoreMinutes] = useState<number | null>(null);
@@ -61,7 +63,7 @@ export function BuildBox({
           setPending("ai");
           setError(null);
           if (onDemoBuild) {
-            const form = withFiles(new FormData(event.currentTarget), files);
+            const form = withFiles(new FormData(event.currentTarget), files, styleFile);
             try {
               await onDemoBuild(form);
             } catch (caught) {
@@ -70,7 +72,7 @@ export function BuildBox({
             }
             return;
           }
-          const result = await createPlan(withFiles(new FormData(event.currentTarget), files));
+          const result = await createPlan(withFiles(new FormData(event.currentTarget), files, styleFile));
           if (!result.ok) {
             setError(result.error);
             setPending(null);
@@ -144,6 +146,49 @@ export function BuildBox({
                   </button>
                 </li>
               ) : null}
+            </ul>
+          ) : null}
+        </section>
+        <section className="attach-docs style-sample" aria-labelledby="style-sample-title">
+          <h3 id="style-sample-title" className="attach-docs-title">Teaching style sample (optional)</h3>
+          <div className="attach-docs-row">
+            <button
+              className="attach-docs-button"
+              type="button"
+              onClick={() => styleFileRef.current?.click()}
+            >
+              <Icon name="upload" size={18} />
+              {styleFile ? "Replace .pptx or .pdf" : "Upload .pptx or .pdf"}
+            </button>
+          </div>
+          <input
+            ref={styleFileRef}
+            className="visually-hidden"
+            type="file"
+            name="styleSample"
+            accept=".pptx,.pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/pdf"
+            onChange={(event) => {
+              const picked = event.target.files?.[0] ?? null;
+              event.target.value = "";
+              if (picked) setStyleFile(picked);
+            }}
+          />
+          <p className="attach-docs-help">
+            Upload a PowerPoint (.pptx) or PDF of your own slides so Homeroom matches your pacing, tone, and structure.
+          </p>
+          {styleFile ? (
+            <ul className="attach-docs-list">
+              <li className="attach-docs-chip">
+                <span className="attach-docs-name">{styleFile.name}</span>
+                <button
+                  type="button"
+                  className="attach-docs-remove"
+                  aria-label={"Remove " + styleFile.name}
+                  onClick={() => setStyleFile(null)}
+                >
+                  <Icon name="x" size={14} /> Remove
+                </button>
+              </li>
             </ul>
           ) : null}
         </section>
@@ -330,8 +375,10 @@ export function BuildBox({
 
 const MAX_FILES = 2;
 
-function withFiles(form: FormData, files: File[]): FormData {
+function withFiles(form: FormData, files: File[], styleFile: File | null = null): FormData {
   form.delete("files");
   for (const file of files) form.append("files", file);
+  form.delete("styleSample");
+  if (styleFile) form.set("styleSample", styleFile);
   return form;
 }

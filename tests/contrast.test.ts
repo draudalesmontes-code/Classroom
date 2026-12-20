@@ -69,8 +69,8 @@ function luminance(hex: string): number {
   return 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0);
 }
 
-test("all twelve slide themes and text highlights meet AA contrast", () => {
-  assert.equal(Object.keys(themes).length, 12);
+test("all eighteen slide themes and text highlights meet AA contrast", () => {
+  assert.equal(Object.keys(themes).length, 18);
   for (const t of Object.values(themes)) {
     for (const [fg, bg, label] of [
       [t.ink, t.background, "ink/background"],

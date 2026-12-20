@@ -83,6 +83,7 @@ export function DemoFlow() {
         model=""
         sources={sample.sources}
         defaultSlides={requestedSlides(sample.context) ?? 12}
+        allowAddDay={(sample.context.dayCount ?? sample.outline.days.length) > 1}
         onDemoSave={async (outline, approve) => {
           const context = { ...sample.context, dayCount: outline.days.length };
           setSample({ ...sample, outline, context });

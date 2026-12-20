@@ -109,6 +109,7 @@ export function DeckEditor({ initial, route, demo, left, start = 0, seeded = fal
   }
   const queue = useRef(Promise.resolve(true));
   const active = useRef<HTMLButtonElement>(null);
+  const lastSelectedRef = useRef<number | null>(null);
   const selected = selection.kind === "slides" ? selection.slideIds : [];
   const imageSelected =
     selection.kind === "elements" &&
@@ -248,9 +249,44 @@ export function DeckEditor({ initial, route, demo, left, start = 0, seeded = fal
     select(ids.length ? { kind: "slides", slideIds: ids } : none);
     if (ids.length && !ids.includes(slide.id)) go(deck.slides.findIndex((s) => s.id === ids[0]));
   }
-  function lock() {
-    change({ locked: !slide.locked });
+  function toggleSelectSlide(i: number, slideId: string, shiftKey: boolean) {
+    if (shiftKey && lastSelectedRef.current !== null) {
+      const startIdx = Math.min(lastSelectedRef.current, i);
+      const endIdx = Math.max(lastSelectedRef.current, i);
+      const rangeIds = deck.slides.slice(startIdx, endIdx + 1).map((s) => s.id);
+      const merged = Array.from(new Set([...selected, ...rangeIds]));
+      check(merged);
+    } else {
+      const next = selected.includes(slideId)
+        ? selected.filter((id) => id !== slideId)
+        : [...selected, slideId];
+      check(next);
+    }
+    lastSelectedRef.current = i;
+  }
+  function toggleSlideLock(slideId: string) {
+    commit(
+      push(h, {
+        ...deck,
+        slides: deck.slides.map((s) => (s.id === slideId ? { ...s, locked: !s.locked } : s)),
+      }),
+    );
     close();
+  }
+  function setSelectedSlidesLocked(locked: boolean) {
+    if (!selected.length) return;
+    const ids = new Set(selected);
+    if (!deck.slides.some((s) => ids.has(s.id) && s.locked !== locked)) return;
+    commit(
+      push(h, {
+        ...deck,
+        slides: deck.slides.map((s) => (ids.has(s.id) ? { ...s, locked } : s)),
+      }),
+    );
+    close();
+  }
+  function lock() {
+    toggleSlideLock(slide.id);
   }
   function open(next: Mode) {
     setMenu(undefined);
@@ -545,9 +581,34 @@ export function DeckEditor({ initial, route, demo, left, start = 0, seeded = fal
                 {selected.length === deck.slides.length ? "Clear all" : "Select all"}
               </button>
             </div>
+            {selected.length > 0 && (
+              <div className="rail-bulk" role="toolbar" aria-label="Selected slides actions">
+                <button
+                  type="button"
+                  className="chip"
+                  disabled={deck.slides.filter((s) => selected.includes(s.id)).every((s) => s.locked)}
+                  onClick={() => setSelectedSlidesLocked(true)}
+                >
+                  <Icon name="lock" size={14} />
+                  Lock selected
+                </button>
+                <button
+                  type="button"
+                  className="chip"
+                  disabled={deck.slides.filter((s) => selected.includes(s.id)).every((s) => !s.locked)}
+                  onClick={() => setSelectedSlidesLocked(false)}
+                >
+                  <Icon name="unlock" size={14} />
+                  Unlock selected
+                </button>
+                <button type="button" className="chip" onClick={() => check([])}>
+                  Clear
+                </button>
+              </div>
+            )}
             {deck.slides.map((s, i) => (
               <div
-                className="thumb"
+                className={"thumb" + (selected.includes(s.id) ? " is-selected" : "")}
                 key={s.id}
                 onContextMenu={(e) => {
                   e.preventDefault();
@@ -562,29 +623,51 @@ export function DeckEditor({ initial, route, demo, left, start = 0, seeded = fal
                   aria-label={"Select slide " + (i + 1)}
                   type="checkbox"
                   checked={selected.includes(s.id)}
-                  onChange={(ev) =>
-                    check(ev.target.checked ? [...selected, s.id] : selected.filter((id) => id !== s.id))
-                  }
+                  onClick={(ev) => {
+                    ev.stopPropagation();
+                    toggleSelectSlide(i, s.id, ev.shiftKey);
+                  }}
+                  onChange={() => {}}
                 />
-                {i + 1}
-                <button
-                  ref={index === i ? active : null}
-                  aria-current={index === i}
-                  aria-label={"Slide " + (i + 1) + (s.locked ? ", locked" : "")}
-                  onClick={() => jump(i)}
-                >
-                  <Slide theme={deck.theme} slide={s} />
-                  {s.locked && (
-                    <span className="pin">
-                      <Icon name="lock" size={15} />
-                    </span>
-                  )}
-                  {s.marked && (
-                    <span className="pin marked">
-                      <Icon name="flag" size={15} />
-                    </span>
-                  )}
-                </button>
+                <span className="thumb-num">{i + 1}</span>
+                <div className="thumb-card">
+                  <button
+                    type="button"
+                    className="thumb-slide"
+                    ref={index === i ? active : null}
+                    aria-current={index === i}
+                    aria-label={"Slide " + (i + 1) + (s.locked ? ", locked" : "")}
+                    onClick={(ev) => {
+                      if (ev.metaKey || ev.ctrlKey || ev.shiftKey) {
+                        ev.preventDefault();
+                        toggleSelectSlide(i, s.id, ev.shiftKey);
+                      } else {
+                        jump(i);
+                        lastSelectedRef.current = i;
+                      }
+                    }}
+                  >
+                    <Slide theme={deck.theme} slide={s} />
+                    {s.marked && (
+                      <span className="pin marked">
+                        <Icon name="flag" size={15} />
+                      </span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    className={"thumb-lock" + (s.locked ? " locked" : "")}
+                    aria-label={(s.locked ? "Unlock slide " : "Lock slide ") + (i + 1)}
+                    aria-pressed={s.locked}
+                    title={s.locked ? "Unlock slide (allow AI edits)" : "Lock slide (protect from AI edits)"}
+                    onClick={(ev) => {
+                      ev.stopPropagation();
+                      toggleSlideLock(s.id);
+                    }}
+                  >
+                    <Icon name={s.locked ? "lock" : "unlock"} size={14} />
+                  </button>
+                </div>
               </div>
             ))}
           </aside>

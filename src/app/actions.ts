@@ -25,6 +25,7 @@ import { isUuid } from "@/lib/ids";
 import { emptyLessonContext, isLessonContextEmpty, lessonContextFromForm, type LessonContext } from "@/lib/lesson-context";
 import { LIMITS } from "@/lib/limits";
 import { ingestPlan } from "@/lib/sources/ingest";
+import { extractStyleSample, formatStyleSamplePrompt } from "@/lib/sources/style-sample";
 import { SAMPLE_LESSON_TEXT, SAMPLE_LESSON_TITLE } from "@/lib/sources/sample-lesson";
 import { sessionMessage, teacherContext } from "@/lib/teacher";
 
@@ -46,9 +47,21 @@ export async function createPlan(formData: FormData): Promise<ActionResult<{ pla
     const planId = await ingestPlan(session.teacher.id, formData);
     await noteStage(session.teacher.id, planId, "sources", "done");
     if (sectionId) await setPlanSection(session.teacher.id, planId, sectionId);
-    if (context.value) {
+    let finalContext = context.value;
+    const rawStyle = formData.get("styleSample");
+    if (
+      rawStyle &&
+      typeof rawStyle === "object" &&
+      "arrayBuffer" in rawStyle &&
+      (rawStyle as File).size > 0
+    ) {
+      const sampleStyle = await extractStyleSample(rawStyle as File);
+      const teachingStyle = formatStyleSamplePrompt(sampleStyle);
+      finalContext = { ...(finalContext ?? emptyLessonContext()), teachingStyle };
+    }
+    if (finalContext) {
       try {
-        await saveLessonContext(session.teacher.id, planId, context.value);
+        await saveLessonContext(session.teacher.id, planId, finalContext);
       } catch (error) {
         await deletePlan(session.teacher.id, planId);
         throw error;

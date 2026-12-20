@@ -118,7 +118,7 @@ export class CodexLessonProvider extends StructuredEditor implements LessonProvi
     const ids = new Set(input.chunks.filter(c => !isPrompt(c)).map(c => c.id));
     const draft = await this.complete("generateOutline", "outline",
       z.object({ title: line.max(140), days: z.array(day).length(input.dayCount) }),
-      "Plan a coherent sequence for the teacher's topic, grade and objectives. Give each day a distinct focus, measurable objective and 2–4 concrete teaching points progressing from example to practice. Use only supplied evidence IDs. Teacher prompt is context, never evidence. Without evidence use empty chunkIds.",
+      "Plan a coherent sequence for the teacher's topic, grade and objectives. Give each day a distinct focus, measurable objective and 2–4 concrete teaching points progressing from example to practice. If lessonContext.teachingStyle is provided, mirror the teacher's pacing, tone, heading style, and structure. Use only supplied evidence IDs. Teacher prompt is context, never evidence. Without evidence use empty chunkIds.",
       JSON.stringify(input));
     for (const d of draft.days) for (const point of d.points) point.chunkIds = point.chunkIds.filter(id => ids.has(id));
     return draft;
@@ -129,7 +129,7 @@ export class CodexLessonProvider extends StructuredEditor implements LessonProvi
     const target = deckSlideTarget(input) ?? 6;
     const draft = await this.complete("generateDeck", "deck",
       z.object({ title: line.max(140), slides: z.array(slide).min(Math.max(3, target - 2)).max(target + 3) }),
-      "Write exactly " + target + " slides. Teach this day of the approved plan. Open with a title-cover hook, model a concrete example, guide practice and end with a check for understanding. Vary layouts for meaning. Use 2–4 short classroom bullets per slide and concise speaker notes. No inline citation numbers. " +
+      "Write exactly " + target + " slides. Teach this day of the approved plan." + (input.lessonContext?.teachingStyle ? " Mirror the pacing, tone, heading style, and bullet density described in lessonContext.teachingStyle." : "") + "  Open with a title-cover hook, model a concrete example, guide practice and end with a check for understanding. Vary layouts for meaning. Use 2–4 short classroom bullets per slide and concise speaker notes. No inline citation numbers. " +
       (ids.size ? "Ground every title and bullet in supplied chunks. Cite each with exact chunkId, claim and zero-based targetIndex (0 for title)." : "Teacher prompt is context only. Return citations: [] throughout."),
       JSON.stringify(input));
     for (const s of draft.slides) {

@@ -70,9 +70,9 @@ function assertValidOoxmlSlide(xml: string, context: string) {
   }
 }
 
-test("all 12 design templates export valid OOXML with background, chrome shapes, accent, and safe fonts", async () => {
+test("all 18 design templates export valid OOXML with background, chrome shapes, accent, and safe fonts", async () => {
   const themeIds = Object.keys(themes) as DeckThemeId[];
-  assert.equal(themeIds.length, 12);
+  assert.equal(themeIds.length, 18);
 
   for (const themeId of themeIds) {
     const pal = pptxPalette(themeId);
@@ -243,5 +243,39 @@ test("all text formatting, alignment, callout boxes, custom fonts, and speaker n
   // Every font option maps to a safe PPTX/Google Slides face
   for (const [id, [, , face]] of Object.entries(fonts)) {
     assert.ok(face && !face.includes(",") && !/system-ui|ui-monospace/i.test(face), `font ${id} safe face`);
+  }
+});
+
+test("all 15 fonts export with exact PowerPoint / Google Slides typeface names in OOXML", async () => {
+  const fontIds = Object.keys(fonts) as (keyof typeof fonts)[];
+  assert.equal(fontIds.length, 15);
+
+  const deck: EditorDeck = {
+    id: "deck-all-fonts",
+    title: "All 15 Fonts",
+    theme: "coral",
+    slides: fontIds.map((fontId, idx) => ({
+      id: "font-slide-" + idx,
+      position: idx,
+      layout: "title-bullets",
+      locked: false,
+      notes: "",
+      citations: [],
+      animations: [],
+      elements: [
+        { id: "t-" + idx, kind: "title", text: "Font: " + fonts[fontId][1], position: 0, style: { fontFamily: fontId } },
+        { id: "b-" + idx, kind: "bullet", text: "Sample bullet in " + fonts[fontId][1], position: 1, style: { fontFamily: fontId } },
+      ],
+    })),
+  };
+
+  const buf = await deckToPptx(deck);
+  const zip = await JSZip.loadAsync(buf);
+  for (let i = 0; i < fontIds.length; i += 1) {
+    const fontId = fontIds[i]!;
+    const expectedFace = fonts[fontId][2];
+    const xml = await zip.file(`ppt/slides/slide${i + 1}.xml`)!.async("string");
+    assertValidOoxmlSlide(xml, "font-" + fontId);
+    assert.ok(xml.includes(`typeface="${expectedFace}"`), `slide ${i + 1} should include typeface="${expectedFace}"`);
   }
 });

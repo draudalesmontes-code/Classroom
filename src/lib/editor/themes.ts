@@ -29,13 +29,21 @@ export type DeckThemeSpec = {
   pptxBody: string;
 };
 
-const nunito = 'Nunito, "Source Sans 3", Arial, sans-serif';
-const lato = 'Lato, "Source Sans 3", Arial, sans-serif';
-const merriweather = 'Merriweather, Fraunces, Georgia, serif';
+const nunito = 'var(--font-nunito), Nunito, "Source Sans 3", Arial, sans-serif';
+const inter = "var(--font-inter), Inter, Arial, sans-serif";
+const lato = 'var(--font-lato), Lato, "Source Sans 3", Arial, sans-serif';
+const montserrat = "var(--font-montserrat), Montserrat, Arial, sans-serif";
+const poppins = "var(--font-poppins), Poppins, Arial, sans-serif";
+const raleway = "var(--font-raleway), Raleway, Arial, sans-serif";
+const merriweather = "var(--font-merriweather), Merriweather, Fraunces, Georgia, serif";
+const playfair = 'var(--font-playfair), "Playfair Display", Georgia, serif';
+const lora = "var(--font-lora), Lora, Georgia, serif";
 const georgia = 'Georgia, "Times New Roman", serif';
 const trebuchet = '"Trebuchet MS", Arial, sans-serif';
-const arial = "Arial, Helvetica, sans-serif";
 const verdana = "Verdana, Geneva, sans-serif";
+const arial = "Arial, Helvetica, sans-serif";
+const courier = '"Courier New", Courier, monospace';
+const robotoMono = 'var(--font-roboto-mono), "Roboto Mono", "Courier New", monospace';
 
 export const themes = {
   garden: {
@@ -230,6 +238,102 @@ export const themes = {
     pptxHeading: "Merriweather",
     pptxBody: "Lato",
   },
+  coral: {
+    name: "Sunset Coral",
+    background: "#FFF7F5",
+    surface: "#FDEAE5",
+    ink: "#31181A",
+    muted: "#64383C",
+    accent: "#B42E22",
+    accentSoft: "#FCE0DC",
+    border: "#E8BDB7",
+    onAccent: "#FFFFFF",
+    chrome: "top-band",
+    heading: poppins,
+    body: nunito,
+    pptxHeading: "Poppins",
+    pptxBody: "Nunito",
+  },
+  slate: {
+    name: "Slate Studio",
+    background: "#161E29",
+    surface: "#202B3A",
+    ink: "#F1F5F9",
+    muted: "#CBD5E1",
+    accent: "#67E8F9",
+    accentSoft: "#1D3744",
+    border: "#3B4D63",
+    onAccent: "#0F172A",
+    chrome: "left-rail",
+    heading: montserrat,
+    body: inter,
+    pptxHeading: "Montserrat",
+    pptxBody: "Inter",
+  },
+  mint: {
+    name: "Mint Classroom",
+    background: "#F3FBF8",
+    surface: "#E1F5EE",
+    ink: "#102B24",
+    muted: "#32584E",
+    accent: "#0D6A52",
+    accentSoft: "#D5F2E8",
+    border: "#A5D9C7",
+    onAccent: "#FFFFFF",
+    chrome: "framed-card",
+    heading: poppins,
+    body: lato,
+    pptxHeading: "Poppins",
+    pptxBody: "Lato",
+  },
+  royal: {
+    name: "Royal Ink",
+    background: "#131B36",
+    surface: "#1D284D",
+    ink: "#F8FAFC",
+    muted: "#CBD5E1",
+    accent: "#FBBF24",
+    accentSoft: "#2B3459",
+    border: "#425180",
+    onAccent: "#111827",
+    chrome: "corner-tab",
+    heading: playfair,
+    body: inter,
+    pptxHeading: "Playfair Display",
+    pptxBody: "Inter",
+  },
+  goldenrod: {
+    name: "Goldenrod Press",
+    background: "#FFFDF5",
+    surface: "#FBF3DC",
+    ink: "#2B210E",
+    muted: "#5C4924",
+    accent: "#8A5300",
+    accentSoft: "#F7E9C4",
+    border: "#DEC68D",
+    onAccent: "#FFFFFF",
+    chrome: "split-header",
+    heading: playfair,
+    body: lora,
+    pptxHeading: "Playfair Display",
+    pptxBody: "Lora",
+  },
+  espresso: {
+    name: "Espresso Editorial",
+    background: "#211814",
+    surface: "#2F231D",
+    ink: "#FAF5F0",
+    muted: "#D6C7BC",
+    accent: "#F6AD55",
+    accentSoft: "#3E2F26",
+    border: "#5E4A3E",
+    onAccent: "#1A120E",
+    chrome: "bottom-bar",
+    heading: merriweather,
+    body: lato,
+    pptxHeading: "Merriweather",
+    pptxBody: "Lato",
+  },
 } as const satisfies Record<string, DeckThemeSpec>;
 
 export type DeckThemeId = keyof typeof themes;
@@ -252,14 +356,20 @@ export type SlideLayoutId = keyof typeof layouts;
 // [cssFontStack, displayLabel, pptxAndGoogleSlidesFace]
 export const fonts = {
   nunito: [nunito, "Nunito", "Nunito"],
+  inter: [inter, "Inter", "Inter"],
   lato: [lato, "Lato", "Lato"],
-  arial: [arial, "Arial", "Arial"],
+  montserrat: [montserrat, "Montserrat", "Montserrat"],
+  poppins: [poppins, "Poppins", "Poppins"],
+  raleway: [raleway, "Raleway", "Raleway"],
+  merriweather: [merriweather, "Merriweather", "Merriweather"],
+  playfair: [playfair, "Playfair Display", "Playfair Display"],
+  lora: [lora, "Lora", "Lora"],
+  georgia: [georgia, "Georgia", "Georgia"],
   trebuchet: [trebuchet, "Trebuchet MS", "Trebuchet MS"],
   verdana: [verdana, "Verdana", "Verdana"],
-  georgia: [georgia, "Georgia Serif", "Georgia"],
-  merriweather: [merriweather, "Merriweather", "Merriweather"],
-  inter: ["Inter, Arial, sans-serif", "Inter Sans", "Inter"],
-  mono: ['"Courier New", Courier, monospace', "Courier New", "Courier New"],
+  arial: [arial, "Arial", "Arial"],
+  mono: [courier, "Courier New", "Courier New"],
+  "roboto-mono": [robotoMono, "Roboto Mono", "Roboto Mono"],
 } as const;
 
 export function resolveTheme(id?: DeckThemeId): DeckThemeSpec {

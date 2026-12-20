@@ -137,8 +137,15 @@ export function LessonFields({
   const remaining = (
     <>
       <div className="span-all">
-        <label htmlFor={id("prior")}>Prior knowledge</label>
-        <textarea id={id("prior")} name={name("priorKnowledge")} rows={3} maxLength={800} className="lesson-textarea" />
+        <label htmlFor={id("prior")}>Extra instructions</label>
+        <textarea
+          id={id("prior")}
+          name={name("priorKnowledge")}
+          rows={3}
+          maxLength={800}
+          className="lesson-textarea"
+          placeholder="Pacing, tone, activities to include, or what students already know…"
+        />
       </div>
       <div className="span-all">
         <label htmlFor={id("standard")}>Curriculum or standard</label>

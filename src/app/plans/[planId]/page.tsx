@@ -66,6 +66,7 @@ export default async function PlanPage({ params }: { params: Promise<{ planId: s
         sample={ai.mode === "sample"}
         model={ai.model}
         defaultSlides={requestedSlides(await loadLessonContext(session.teacher.id, planId)) ?? 12}
+        allowAddDay={plan.dayCount > 1}
       />
     );
   }
