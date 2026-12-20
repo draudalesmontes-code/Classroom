@@ -845,3 +845,9 @@ textarea { min-height: 88px; resize: vertical; }
 .attach-docs-button:focus-visible, .attach-docs-clear:focus-visible { outline: 3px solid var(--sn-ink, #2b2a26); outline-offset: 2px; }
 .attach-docs-help { margin: 0.5rem 0 0; font-size: 0.875rem; color: var(--sn-ink-soft, #4a473f); }
 .attach-docs-list { margin: 0.5rem 0 0; padding-left: 1.2rem; font-size: 0.9rem; color: var(--sn-ink, #2b2a26); }
+.attach-docs-list { list-style: none; padding-left: 0; display: flex; flex-direction: column; gap: 6px; }
+.attach-docs-chip { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px 6px 12px; border: 1px solid var(--sn-border, #c9b98a); border-radius: 10px; background: var(--sn-input, #fffdf5); }
+.attach-docs-name { overflow-wrap: anywhere; font-weight: 700; }
+.attach-docs-remove { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--sn-border, #c9b98a); background: transparent; color: var(--sn-ink, #2b2a26); font: inherit; font-size: 0.85rem; font-weight: 700; cursor: pointer; }
+.attach-docs-remove:focus-visible { outline: 3px solid var(--sn-ink, #2b2a26); outline-offset: 2px; }
+.attach-docs-button:disabled { opacity: 0.6; cursor: not-allowed; }

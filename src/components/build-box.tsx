@@ -25,7 +25,7 @@ export function BuildBox({
   const [days, setDays] = useState(5);
   const [teaching, setTeaching] = useState("");
   const [sectionId, setSectionId] = useState(selectedSection ?? "");
-  const [fileNames, setFileNames] = useState<string[]>([]);
+  const [files, setFiles] = useState<File[]>([]);
   const [more, setMore] = useState(false);
   const [manual, setManual] = useState(false);
   const [moreMinutes, setMoreMinutes] = useState<number | null>(null);
@@ -53,14 +53,14 @@ export function BuildBox({
         onSubmit={async (event) => {
           event.preventDefault();
           setManual(false);
-          if (!teaching.trim() && !fileNames.length) {
+          if (!teaching.trim() && !files.length) {
             setError("Enter a topic, paste a link or attach a file.");
             return;
           }
           setPending("ai");
           setError(null);
           if (onDemoBuild) {
-            const form = new FormData(event.currentTarget);
+            const form = withFiles(new FormData(event.currentTarget), files);
             try {
               await onDemoBuild(form);
             } catch (caught) {
@@ -69,7 +69,7 @@ export function BuildBox({
             }
             return;
           }
-          const result = await createPlan(new FormData(event.currentTarget));
+          const result = await createPlan(withFiles(new FormData(event.currentTarget), files));
           if (!result.ok) {
             setError(result.error);
             setPending(null);
@@ -96,22 +96,10 @@ export function BuildBox({
         <section className="attach-docs" aria-labelledby="attach-docs-title">
           <h3 id="attach-docs-title" className="attach-docs-title">Attach documents for context</h3>
           <div className="attach-docs-row">
-            <button className="attach-docs-button" type="button" onClick={() => filesRef.current?.click()}>
+            <button className="attach-docs-button" type="button" disabled={files.length >= MAX_FILES} onClick={() => filesRef.current?.click()}>
               <Icon name="clip" size={18} />
               Attach PDF or text files
             </button>
-            {fileNames.length > 0 ? (
-              <button
-                className="attach-docs-clear"
-                type="button"
-                onClick={() => {
-                  if (filesRef.current) filesRef.current.value = "";
-                  setFileNames([]);
-                }}
-              >
-                Clear
-              </button>
-            ) : null}
           </div>
           <input
             ref={filesRef}
@@ -120,13 +108,33 @@ export function BuildBox({
             name="files"
             accept=".pdf,.txt,application/pdf,text/plain"
             multiple
-            onChange={(event) => setFileNames(Array.from(event.target.files ?? []).map((file) => file.name))}
+            onChange={(event) => {
+              const picked = Array.from(event.target.files ?? []);
+              event.target.value = "";
+              setFiles((current) => {
+                const merged = [...current];
+                for (const file of picked) {
+                  if (!merged.some((f) => f.name === file.name && f.size === file.size)) merged.push(file);
+                }
+                return merged.slice(0, MAX_FILES);
+              });
+            }}
           />
           <p className="attach-docs-help">Optional · up to 2 PDF or .txt files, or paste https:// links in your topic</p>
-          {fileNames.length > 0 ? (
+          {files.length > 0 ? (
             <ul className="attach-docs-list">
-              {fileNames.map((fileName) => (
-                <li key={fileName}>{fileName}</li>
+              {files.map((file, fileIndex) => (
+                <li key={file.name + ":" + file.size} className="attach-docs-chip">
+                  <span className="attach-docs-name">{file.name}</span>
+                  <button
+                    type="button"
+                    className="attach-docs-remove"
+                    aria-label={"Remove " + file.name}
+                    onClick={() => setFiles((current) => current.filter((_, i) => i !== fileIndex))}
+                  >
+                    <Icon name="x" size={14} /> Remove
+                  </button>
+                </li>
               ))}
             </ul>
           ) : null}
@@ -305,4 +313,12 @@ export function BuildBox({
       ) : null}
     </section>
   );
+}
+
+const MAX_FILES = 2;
+
+function withFiles(form: FormData, files: File[]): FormData {
+  form.delete("files");
+  for (const file of files) form.append("files", file);
+  return form;
 }
