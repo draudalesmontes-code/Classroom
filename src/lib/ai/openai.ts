@@ -4,6 +4,7 @@ import OpenAI from "openai";
 import { zodTextFormat } from "openai/helpers/zod";
 import { z, type ZodType } from "zod";
 import { UserError, openAiRequestError } from "../errors";
+import { lessonContextToPrompt, requestedSlides } from "../lesson-context";
 import { repairDeck, repairOutline } from "./repair";
 import { deckSchema, outlineSchema, type DeckJson, type OutlineJson } from "./schemas";
 import { configuredModel, estimateCost, reasoningEffort } from "./pricing";
@@ -45,7 +46,7 @@ export class OpenAILessonProvider implements LessonProvider {
       "generateOutline",
       "lesson_outline",
       outlineSchema,
-      outlineSystem(input.dayCount),
+      outlineSystem(input),
       outlineUser(input),
       6000,
     );
@@ -59,9 +60,9 @@ export class OpenAILessonProvider implements LessonProvider {
       deckSchema,
       deckSystem(input),
       deckUser(input),
-      12000,
+      Math.max(12000, (requestedSlides(input.lessonContext) ?? 0) * 1000),
     );
-    return repairDeck(deckFromJson(parsed, input.chunks), input.chunks);
+    return repairDeck(deckFromJson(parsed, input.chunks), input.chunks, requestedSlides(input.lessonContext));
   }
 
   private async rewrite(
@@ -272,11 +273,17 @@ function friendlyAiError(error: unknown): UserError {
   return new UserError("The lesson draft didn't come back. Try again.");
 }
 
-function outlineSystem(dayCount: number): string {
+function sourceInstruction(input: OutlineRequest | DeckRequest) {
+  return input.lessonContext?.sourcePolicy === "general-knowledge"
+    ? "You may use general knowledge to frame explanations. Ground every key point, slide title and bullet in the supplied excerpts."
+    : "Use only the source excerpts. Omit unsupported facts.";
+}
+
+function outlineSystem(input: OutlineRequest): string {
   return [
     "You plan classroom lessons for a teacher.",
-    `Split the learning across exactly ${dayCount} days that build on each other.`,
-    "Use only the source excerpts in the user message. Leave out any fact that is not in those excerpts.",
+    `Split the learning across exactly ${input.dayCount} days that build on each other.`,
+    sourceInstruction(input),
     "Each day needs a short title, one or two objective sentences, and 4 key points a teacher could put on the board.",
     "Every key point must include one or more chunk ids from the excerpts, written like c1 or c2.",
     "Write plain classroom language. Short sentences.",
@@ -286,24 +293,25 @@ function outlineSystem(dayCount: number): string {
 function deckSystem(input: DeckRequest): string {
   return [
     "You write one day's slide deck for a teacher.",
-    "Produce 10 slides, and stay between 8 and 12.",
+    `Produce ${requestedSlides(input.lessonContext) ?? 10} slides.`,
     "Each slide has a title, 2 to 4 short bullets, and speaker notes of two or three sentences that tell the teacher what to say.",
-    "Speaker notes only talk through the bullets. Do not add new facts and do not include URLs.",
+    "Adapt the lesson to the requested language, level, goals and text density. Do not include URLs in speaker notes.",
     'Every bullet and the slide title needs a citation. target is "title" or "bullet". targetIndex is 0 for the title and the bullet index for a bullet. chunkId is an excerpt id like c3. claim repeats the statement you are supporting.',
-    "Use only the excerpts. If the excerpts do not support a statement, do not write it.",
+    sourceInstruction(input),
     `This is day ${input.dayIndex} of ${input.dayCount}: ${input.dayTitle}.`,
   ].join(" ");
 }
 
 function outlineUser(input: OutlineRequest): string {
   const hint = input.titleHint ? `Working title: ${input.titleHint}\n\n` : "";
-  return `${hint}Day count: ${input.dayCount}\n\nExcerpts:\n\n${formatChunks(input.chunks)}`;
+  return `${lessonContextToPrompt(input.lessonContext)}\n${hint}Day count: ${input.dayCount}\n\nExcerpts:\n\n${formatChunks(input.chunks)}`;
 }
 
 function deckUser(input: DeckRequest): string {
   const points = input.points.map((point, index) => `${index + 1}. ${point}`).join("\n");
   const others = input.otherDayTitles.filter(Boolean).join("; ");
   return [
+    lessonContextToPrompt(input.lessonContext),
     `Plan: ${input.planTitle}`,
     `Day ${input.dayIndex} of ${input.dayCount}: ${input.dayTitle}`,
     `Objectives: ${input.objectives}`,

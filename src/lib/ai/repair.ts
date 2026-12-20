@@ -61,17 +61,19 @@ export function repairOutline(draft: OutlineDraft, dayCount: number, chunks: Chu
   return { title, days };
 }
 
-export function repairDeck(deck: DeckDraft, chunks: ChunkRef[]): DeckDraft {
+export function repairDeck(deck: DeckDraft, chunks: ChunkRef[], count?: number): DeckDraft {
+  const minimum = count ?? LIMITS.minSlides;
+  const maximum = count ?? LIMITS.maxSlides;
   if (chunks.length === 0) throw new Error("There is no source text to cite.");
   const pool = claimPool(chunks);
   const slides: SlideDraft[] = [];
   for (const raw of deck.slides ?? []) {
     const built = citeSlide(raw, chunks);
     if (built) slides.push(built);
-    if (slides.length === LIMITS.maxSlides) break;
+    if (slides.length === maximum) break;
   }
   let filler = 0;
-  while (slides.length < LIMITS.minSlides) {
+  while (slides.length < minimum) {
     const claim = pool[filler % Math.max(pool.length, 1)];
     if (!claim) break;
     const title = FILLER_TITLES[filler % FILLER_TITLES.length] ?? "From the reading";
@@ -79,19 +81,19 @@ export function repairDeck(deck: DeckDraft, chunks: ChunkRef[]): DeckDraft {
     slides.push({
       title,
       bullets: [bullet],
-      notes: `Read the line aloud, then ask students what it tells them: ${bullet}`,
+      notes: `Explain this line from the reading: ${bullet}`,
       citations: [
         { target: "title", targetIndex: 0, chunkId: claim.chunkId, claim: title },
         { target: "bullet", targetIndex: 0, chunkId: claim.chunkId, claim: bullet },
       ],
     });
     filler += 1;
-    if (filler > pool.length + LIMITS.minSlides) break;
+    if (filler > pool.length + minimum) break;
   }
-  if (slides.length < LIMITS.minSlides) throw new Error("The source is too short to build a deck.");
+  if (slides.length < minimum) throw new Error("The source is too short to build a deck.");
   return {
     title: clip(deck.title, LIMITS.maxTitle) || slides[0]?.title || "Lesson",
-    slides: slides.slice(0, LIMITS.maxSlides),
+    slides: slides.slice(0, maximum),
   };
 }
 

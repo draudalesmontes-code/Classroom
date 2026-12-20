@@ -1,3 +1,4 @@
+import type { LessonContext } from "../lesson-context";
 import type { EditorRequest } from "./editor-request";
 import type { Proposal } from "../editor/chat";
 import type { AnimationStep } from "../editor/animations";
@@ -55,6 +56,7 @@ export type DeckDraft = {
 export type OutlineRequest = {
   dayCount: number;
   titleHint: string;
+  lessonContext?: LessonContext | null;
   chunks: SourceChunkInput[];
 };
 
@@ -66,6 +68,7 @@ export type DeckRequest = {
   objectives: string;
   points: string[];
   otherDayTitles: string[];
+  lessonContext?: LessonContext | null;
   chunks: SourceChunkInput[];
 };
 

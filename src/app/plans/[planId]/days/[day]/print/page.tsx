@@ -24,6 +24,7 @@ export default async function PrintPage({ params }: { params: Promise<{ planId: 
         <Link className="button ghost" href={`/plans/${planId}/days/${dayIndex}`}>
           Back to the deck
         </Link>
+        <a className="button secondary" href={`/api/plans/${planId}/days/${dayIndex}/pdf`}>Download PDF</a>
         <PrintButton />
       </div>
       {deck.slides.map((slide) => (

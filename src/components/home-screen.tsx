@@ -39,6 +39,7 @@ export function HomeScreen({
   activeSection,
   notice,
   teacherName,
+  onDemoBuild,
 }: {
   plans: HomePlan[];
   sections: HomeSection[];
@@ -46,24 +47,28 @@ export function HomeScreen({
   activeSection: string | null;
   notice: string | null;
   teacherName: string;
+  onDemoBuild?: (form: FormData) => Promise<void>;
 }) {
+  const home = onDemoBuild ? "/demo/mvp" : "/";
   const firstVisit = plans.length === 0;
   const visible = activeSection ? plans.filter((plan) => plan.sectionId === activeSection) : plans;
   const week = plans.find((plan) => plan.dayCount > 1);
-  const inProgress = plans.find((plan) => plan.status === "draft" || plan.status === "outlining" || plan.status === "generating");
+  const inProgress = plans.find(
+    (plan) => plan.status === "draft" || plan.status === "outlining" || plan.status === "generating",
+  );
   const currentSection = sections.find((section) => section.id === activeSection);
   const greetingName = teacherName.trim().split(/\s+/)[0] || "there";
 
   return (
     <div className="sunny-shell">
       <aside className="sunny-side">
-        <Link href="/" className="side-brand">
+        <Link href={home} className="side-brand">
           <span className="side-mark" aria-hidden="true">
             <Icon name="book" size={24} color="var(--sn-primaryink)" />
           </span>
           Homeroom
         </Link>
-        <Link className="side-link" href="/" aria-current={activeSection ? undefined : "page"}>
+        <Link className="side-link" href={home} aria-current={activeSection ? undefined : "page"}>
           <span className="side-icon" aria-hidden="true">
             <Icon name="home" size={22} />
           </span>
@@ -80,7 +85,11 @@ export function HomeScreen({
               href={`/?section=${section.id}`}
               aria-current={section.id === activeSection ? "page" : undefined}
             >
-              <span className="side-icon" style={{ background: SECTION_COLORS[index % SECTION_COLORS.length] }} aria-hidden="true">
+              <span
+                className="side-icon"
+                style={{ background: SECTION_COLORS[index % SECTION_COLORS.length] }}
+                aria-hidden="true"
+              >
                 <Icon name={SECTION_ICONS[index % SECTION_ICONS.length]!} size={22} />
               </span>
               <span>{section.name}</span>
@@ -88,30 +97,38 @@ export function HomeScreen({
             </Link>
           );
         })}
-        <form className="side-new" action={createSectionAction}>
-          <label>
-            <span className="visually-hidden">New section name</span>
-            <input name="name" type="text" maxLength={80} placeholder="Section name" />
-          </label>
-          <button type="submit">
-            <Icon name="plus" size={20} />
-            New section
-          </button>
-        </form>
-        {firstVisit ? <p className="side-hint">Group decks by class or unit here.</p> : null}
+        {onDemoBuild ? (
+          <p className="side-hint">Sample lesson · Science</p>
+        ) : (
+          <>
+            <form className="side-new" action={createSectionAction}>
+              <label>
+                <span className="visually-hidden">New section name</span>
+                <input name="name" type="text" maxLength={80} placeholder="Section name" />
+              </label>
+              <button type="submit">
+                <Icon name="plus" size={20} />
+                New section
+              </button>
+            </form>
+            {firstVisit ? <p className="side-hint">Group decks by class or unit here.</p> : null}
+          </>
+        )}
         <div className="side-spacer" />
         <a className="side-help" href="#how-it-works">
           <Icon name="help" size={20} />
           How it works
         </a>
-        <div className="side-foot">
-          <Link href="/settings">Usage</Link>
-          <form action={signOut}>
-            <button className="text-button" type="submit">
-              Sign out
-            </button>
-          </form>
-        </div>
+        {!onDemoBuild && (
+          <div className="side-foot">
+            <Link href="/settings">Usage</Link>
+            <form action={signOut}>
+              <button className="text-button" type="submit">
+                Sign out
+              </button>
+            </form>
+          </div>
+        )}
       </aside>
       <div className="sunny-main">
         <div className="hello">
@@ -119,7 +136,11 @@ export function HomeScreen({
             <Icon name="wave" size={38} />
           </span>
           <div>
-            <h1>{firstVisit ? "Hi there! What are we teaching today?" : `Hi, ${greetingName}. What are we teaching today?`}</h1>
+            <h1>
+              {firstVisit
+                ? "Hi there! What are we teaching today?"
+                : `Hi, ${greetingName}. What are we teaching today?`}
+            </h1>
             <p>
               {firstVisit
                 ? "Tell us the topic and we'll draft the slides, with sources on every one."
@@ -129,7 +150,12 @@ export function HomeScreen({
             </p>
           </div>
         </div>
-        <BuildBox sections={sections} firstVisit={firstVisit} selectedSection={activeSection} />
+        <BuildBox
+          onDemoBuild={onDemoBuild}
+          sections={sections}
+          firstVisit={firstVisit}
+          selectedSection={activeSection}
+        />
         {notice ? (
           <p className="alert" role="alert">
             {notice}
@@ -148,7 +174,10 @@ export function HomeScreen({
         <details className="how" id="how-it-works" open={firstVisit}>
           <summary>How it works</summary>
           <ol className="step-row">
-            {STEPS.map((step, index) => (
+            {(onDemoBuild
+              ? ["Start with the water cycle sample and choose your class length.", ...STEPS.slice(1)]
+              : STEPS
+            ).map((step, index) => (
               <li key={step} className={`step-card step-${index + 1}`}>
                 <span>{index + 1}</span>
                 <p>{step}</p>
@@ -166,7 +195,11 @@ export function HomeScreen({
             ) : (
               <ul className="deck-list">
                 {visible.map((plan) => (
-                  <PlanCard key={plan.id} plan={plan} sectionName={sections.find((section) => section.id === plan.sectionId)?.name ?? ""} />
+                  <PlanCard
+                    key={plan.id}
+                    plan={plan}
+                    sectionName={sections.find((section) => section.id === plan.sectionId)?.name ?? ""}
+                  />
                 ))}
               </ul>
             )}
@@ -238,7 +271,8 @@ function PlanCard({ plan, sectionName }: { plan: HomePlan; sectionName: string }
         ) : null}
         <div className="card-actions">
           <span className="fine">
-            {statusLabel(plan.status)} · {plan.sourceCount} {plan.sourceCount === 1 ? "source" : "sources"} · {formatWhen(plan.updatedAt)}
+            {statusLabel(plan.status)} · {plan.sourceCount} {plan.sourceCount === 1 ? "source" : "sources"} ·{" "}
+            {formatWhen(plan.updatedAt)}
           </span>
           <DeletePlanButton planId={plan.id} />
         </div>

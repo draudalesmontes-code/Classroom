@@ -178,6 +178,23 @@ test("two teachers cannot see each other's plans or files", async () => {
       days: [{ title: "Rain", objectives: "See rain.", points: ["Rain falls."] }],
     }),
   ]);
+  const save = (length: number, approve = false) => asUser(db, A, "select public.save_outline($1, $2, $3)", [
+    planId, JSON.stringify({ title: "Water", days: Array(length).fill({ title: "Rain", points: ["Rain falls."] }) }), approve,
+  ]);
+  const counts = async () => (await asUser(db, A,
+    "select day_count, status, (select count(*)::int from outline_days where plan_id = $1) as days from plans where id = $1",
+    [planId])).rows[0];
+  await asUser(db, A, "update plans set lesson_context = $2 where id = $1", [
+    planId, JSON.stringify({ classMinutes: 45, dayCount: 1 }),
+  ]);
+  await save(5);
+  const updated = await asUser(db, A, "select lesson_context from plans where id = $1", [planId]);
+  assert.deepEqual(updated.rows[0]?.lesson_context, { classMinutes: 45, dayCount: 5 });
+  await assert.rejects(save(0));
+  await assert.rejects(save(6));
+  assert.deepEqual(await counts(), { day_count: 5, status: "outline", days: 5 });
+  await save(1, true);
+  assert.deepEqual(await counts(), { day_count: 1, status: "generating", days: 1 });
   const daysForB = await asUser(db, B, "select id from outline_days");
   assert.equal(daysForB.rows.length, 0);
 

@@ -12,10 +12,12 @@ export function BuildBox({
   sections,
   firstVisit,
   selectedSection,
+  onDemoBuild,
 }: {
   sections: { id: string; name: string }[];
   firstVisit: boolean;
   selectedSection: string | null;
+  onDemoBuild?: (form: FormData) => Promise<void>;
 }) {
   const router = useRouter();
   const filesRef = useRef<HTMLInputElement>(null);
@@ -46,11 +48,24 @@ export function BuildBox({
         </label>
       </div>
       <form
+        id="build-lesson"
         className="stack"
         onSubmit={async (event) => {
           event.preventDefault();
           setPending("ai");
           setError(null);
+          if (onDemoBuild) {
+            const form = new FormData(event.currentTarget);
+            const submitter = (event.nativeEvent as SubmitEvent).submitter;
+            if (submitter?.id === "try-demo") form.set("days", "3");
+            try {
+              await onDemoBuild(form);
+            } catch {
+              setError("The sample could not be opened. Please try again.");
+              setPending(null);
+            }
+            return;
+          }
           const result = await createPlan(new FormData(event.currentTarget));
           if (!result.ok) {
             setError(result.error);
@@ -69,27 +84,38 @@ export function BuildBox({
           <textarea
             id="teaching"
             name="teaching"
-            placeholder="Links and PDFs are welcome"
+            placeholder={onDemoBuild ? "The water cycle" : "Links and PDFs are welcome"}
             maxLength={4000}
             value={teaching}
             onChange={(event) => setTeaching(event.target.value)}
           />
-          <button className="clip-button" type="button" aria-label="Attach a PDF or text file" onClick={() => filesRef.current?.click()}>
-            <Icon name="clip" size={23} />
-          </button>
-          <input
-            ref={filesRef}
-            className="visually-hidden"
-            type="file"
-            name="files"
-            accept=".pdf,.txt,application/pdf,text/plain"
-            multiple
-            onChange={(event) => setFileNames(Array.from(event.target.files ?? []).map((file) => file.name))}
-          />
+          {!onDemoBuild && (
+            <>
+              <button
+                className="clip-button"
+                type="button"
+                aria-label="Attach a PDF or text file"
+                onClick={() => filesRef.current?.click()}
+              >
+                <Icon name="clip" size={23} />
+              </button>
+              <input
+                ref={filesRef}
+                className="visually-hidden"
+                type="file"
+                name="files"
+                accept=".pdf,.txt,application/pdf,text/plain"
+                multiple
+                onChange={(event) => setFileNames(Array.from(event.target.files ?? []).map((file) => file.name))}
+              />
+            </>
+          )}
         </div>
         <p className="attach-note">
           <Icon name="clip" size={15} />
-          Links and PDFs welcome · up to 3 links and 2 files
+          {onDemoBuild
+            ? "This demo uses the USGS water cycle reading. Enter a working title or use the sample title."
+            : "Links and PDFs welcome · up to 3 links and 2 files"}
         </p>
         {fileNames.length > 0 ? <p className="fine">Attached: {fileNames.join(", ")}</p> : null}
         {mode === "week" ? (
@@ -114,38 +140,49 @@ export function BuildBox({
           </fieldset>
         ) : null}
         <div className="build-actions">
-          <label className="save-to" htmlFor="section-id">
-            Save to section
-            <select id="section-id" name="sectionId" value={sectionId} onChange={(event) => setSectionId(event.target.value)}>
-              <option value="">No section yet</option>
-              {sections.map((section) => (
-                <option key={section.id} value={section.id}>
-                  {section.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          {!onDemoBuild && (
+            <label className="save-to" htmlFor="section-id">
+              Save to section
+              <select
+                id="section-id"
+                name="sectionId"
+                value={sectionId}
+                onChange={(event) => setSectionId(event.target.value)}
+              >
+                <option value="">No section yet</option>
+                {sections.map((section) => (
+                  <option key={section.id} value={section.id}>
+                    {section.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <div className="build-buttons">
             <button className="button" type="submit" disabled={pending !== null}>
               <Icon name="spark" size={20} color="var(--sn-primaryink)" />
               {pending === "ai" ? "Reading sources…" : mode === "week" ? "Build my week" : "Build my deck"}
             </button>
-            <button
-              className="button secondary"
-              type="button"
-              aria-expanded={manual}
-              disabled={pending !== null}
-              onClick={() => setManual((open) => !open)}
-            >
-              <Icon name="pencil" size={19} />
-              Build it myself
-            </button>
+            {!onDemoBuild && (
+              <button
+                className="button secondary"
+                type="button"
+                aria-expanded={manual}
+                disabled={pending !== null}
+                onClick={() => setManual((open) => !open)}
+              >
+                <Icon name="pencil" size={19} />
+                Build it myself
+              </button>
+            )}
           </div>
         </div>
-        <p className="myself-note">
-          Prefer to plan it yourself? <strong>Build it myself</strong> opens{" "}
-          {mode === "week" ? "a blank week you fill in day by day" : "a blank deck you fill in slide by slide"}.
-        </p>
+        {!onDemoBuild && (
+          <p className="myself-note">
+            Prefer to plan it yourself? <strong>Build it myself</strong> opens{" "}
+            {mode === "week" ? "a blank week you fill in day by day" : "a blank deck you fill in slide by slide"}.
+          </p>
+        )}
         {error && !manual ? (
           <p className="alert" role="alert">
             {error}
@@ -207,7 +244,12 @@ export function BuildBox({
               </h2>
               <p>Add context now so AI help later fits your lesson. You'll build the slides yourself.</p>
             </div>
-            <button className="icon-quiet" type="button" aria-label="Close lesson context" onClick={() => setManual(false)}>
+            <button
+              className="icon-quiet"
+              type="button"
+              aria-label="Close lesson context"
+              onClick={() => setManual(false)}
+            >
               <Icon name="x" size={20} />
             </button>
           </div>
@@ -238,11 +280,23 @@ export function BuildBox({
       ) : null}
       {firstVisit ? (
         <div className="sample-row">
-          <form id="sample-lesson" action={trySampleLesson}>
-            <button className="button secondary" type="submit" disabled={pending !== null}>
+          {onDemoBuild ? (
+            <button
+              className="button secondary"
+              id="try-demo"
+              form="build-lesson"
+              type="submit"
+              disabled={pending !== null}
+            >
               Try a sample lesson
             </button>
-          </form>
+          ) : (
+            <form id="sample-lesson" action={trySampleLesson}>
+              <button className="button secondary" type="submit" disabled={pending !== null}>
+                Try a sample lesson
+              </button>
+            </form>
+          )}
           <p className="fine">A public-domain water cycle lesson, three days, so you can see a finished plan.</p>
         </div>
       ) : null}

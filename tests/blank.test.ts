@@ -62,6 +62,13 @@ test("Build it myself makes no AI calls and creates the right number of days", a
     days.rows.map((row) => row.title),
     ["Day 1", "Day 2", "Day 3", "Day 4"],
   );
+  const startDay = () => asUser(db, A, "select public.insert_deck($1, 2, 'Day 2', $2) as created", [
+    weekId, JSON.stringify([{ title: "Day 2", bullets: [], notes: "", citations: [] }]),
+  ]);
+  assert.equal((await startDay()).rows[0]?.created, true);
+  assert.equal((await startDay()).rows[0]?.created, false);
+  assert.equal(await count(db, A, "slides", weekId), 1);
+  assert.equal(await count(db, A, "decks", weekId), 1);
   const section = await asUser(db, A, "insert into sections (name) values ('Science') returning id");
   await asUser(db, A, "update plans set section_id = $1::uuid where id = $2::uuid", [String(section.rows[0]?.id), weekId]);
 

@@ -44,17 +44,14 @@ export async function ask(
     const deck = demo ? source.demo : await loadEditorDeck(uid, source.planId, source.day);
     if (!deck) throw new UserError("Please reopen the deck.");
     const context = demo
-      ? { ...emptyLessonContext(), topic: "Photosynthesis" }
+      ? { ...emptyLessonContext(), topic: deck.title }
       : await loadLessonContext(uid, source.planId);
     const input = editorRequest(deck, selection, current, context, instruction.slice(0, 2000));
     if (!demo) await assertBudget(uid);
-    // Public production demos must never spend a teacher's credits.
-    const provider =
-      demo && process.env.NODE_ENV === "production"
-        ? new MockEditor()
-        : getLessonProvider(async (event) => {
-            if (!demo) await logUsage(uid, source.planId, event);
-          });
+    // Demos always run locally, even when a development key is configured.
+    const provider = demo
+      ? new MockEditor()
+      : getLessonProvider((event) => logUsage(uid, source.planId, event));
     switch (operation) {
       case "search":
         // Reserve paid generation for an explicit illustration request.

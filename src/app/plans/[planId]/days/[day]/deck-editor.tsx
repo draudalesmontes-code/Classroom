@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { PrintButton } from "./print/print-button";
 import { Icon } from "@/components/icon";
 import { Slide } from "@/components/editor/slide";
 import { Presenter } from "@/components/editor/presenter";
@@ -20,7 +21,8 @@ import "./editor.css";
 const none = { kind: "none" } as const;
 type Props = {
   initial: EditorDeck;
-  route?: Route;
+  route?: Route & { dayCount: number };
+  demo?: { day: number; dayCount: number; navigate: (day: number) => void; store: EditorStore };
   left: number;
   start?: number;
   seeded?: boolean;
@@ -28,9 +30,9 @@ type Props = {
   context: string;
 };
 
-export function DeckEditor({ initial, route, left, start = 0, seeded = false, state, context }: Props) {
+export function DeckEditor({ initial, route, demo, left, start = 0, seeded = false, state, context }: Props) {
   const [store] = useState<EditorStore>(() =>
-    route ? new SupabaseStore(initial) : new LocalStore(initial, seeded),
+    route ? new SupabaseStore(initial) : (demo?.store ?? new LocalStore(initial, seeded)),
   );
   const [h, setHistory] = useState(() => history(initial));
   const [pending, setPending] = useState<Extract<Proposal, { kind: "add_slide" }> | undefined>(
@@ -68,6 +70,7 @@ export function DeckEditor({ initial, route, left, start = 0, seeded = false, st
   const [menu, setMenu] = useState<"add" | "context" | { x: number; y: number }>();
   const [remaining, setRemaining] = useState(left);
   const [chatPrompt, setChatPrompt] = useState("");
+  const [printing, setPrinting] = useState(false);
   const [present, setPresent] = useState(state === "present" || state === "present-marked");
   const [hint, setHint] = useState(false);
   const [highlight, setHighlight] = useState(0);
@@ -92,9 +95,7 @@ export function DeckEditor({ initial, route, left, start = 0, seeded = false, st
     animationDraft ??
     (mode === "animate"
       ? scope.targets.map((t) => {
-          const steps = deck.slides[t.position].animations.filter((s) =>
-            t.elements.some((e) => e.id === s.elementId),
-          );
+          const steps = deck.slides[t.position].animations.filter((s) => t.elements.some((e) => e.id === s.elementId));
           const defaults = t.elements.filter((e) => e.kind !== "image" || selection.kind === "elements");
           return {
             slideId: t.slideId,
@@ -169,9 +170,7 @@ export function DeckEditor({ initial, route, left, start = 0, seeded = false, st
   }
   function insert(proposal: Proposal) {
     const p =
-      proposal.kind === "add_slide"
-        ? { ...proposal, slide: { ...proposal.slide, id: crypto.randomUUID() } }
-        : proposal;
+      proposal.kind === "add_slide" ? { ...proposal, slide: { ...proposal.slide, id: crypto.randomUUID() } } : proposal;
     if (mode === "chat" && p.kind === "add_slide") {
       setPending(p);
       setDraft(undefined);
@@ -224,7 +223,7 @@ export function DeckEditor({ initial, route, left, start = 0, seeded = false, st
   }
   useEffect(() => {
     function key(ev: KeyboardEvent) {
-      if (present) return;
+      if (printing || present) return;
       if (ev.key === "Escape") {
         if (mode && document.querySelector(".dialog [aria-busy=true]")) return;
         close();
@@ -256,6 +255,47 @@ export function DeckEditor({ initial, route, left, start = 0, seeded = false, st
       {slide.locked ? "Unlock" : "Lock"}
     </button>
   );
+  if (printing)
+    return (
+      <div className="editor content">
+        <div className="print-bar actions no-print">
+          <button className="soft" onClick={() => setPrinting(false)}>
+            Back to the deck
+          </button>
+          <PrintButton />
+        </div>
+        {deck.slides.map((slide) => (
+          <div className="print-slide" key={slide.id}>
+            <Slide slide={slide} />
+          </div>
+        ))}
+      </div>
+    );
+
+  const plan = route ?? demo;
+  function dayLink(day: number, label: string) {
+    const href = route
+      ? `/plans/${route.planId}` + (day ? `/days/${day}` : "")
+      : day
+        ? `?step=editor&day=${day}`
+        : "?step=outline";
+    return (
+      <a
+        className="control"
+        href={href}
+        aria-label={label}
+        title={label}
+        onClick={async (event) => {
+          event.preventDefault();
+          if (!(await queue.current)) return;
+          if (demo) demo.navigate(day);
+          else location.assign(href);
+        }}
+      >
+        {day ? label : <Icon name="back" />}
+      </a>
+    );
+  }
   const exportLabel = (
     <>
       <Icon name="download" size={17} />
@@ -266,11 +306,23 @@ export function DeckEditor({ initial, route, left, start = 0, seeded = false, st
     <div className="editor" onClick={() => setMenu(undefined)}>
       <div className="workspace" inert={!!mode || present}>
         <header>
-          <a className="control" href="/" aria-label="Back to home">
-            <Icon name="back" />
-          </a>
+          {plan ? (
+            dayLink(0, route ? "Plan overview" : "Back to outline")
+          ) : (
+            <a className="control" href="/" aria-label="Back to home">
+              <Icon name="back" />
+            </a>
+          )}
           <div className="heading">
-            <small>Homeroom</small>
+            {plan && plan.dayCount > 1 ? (
+              <nav className="day-nav">
+                {plan.day > 1 && dayLink(plan.day - 1, "Previous day")}
+                Day {plan.day} of {plan.dayCount}
+                {plan.day < plan.dayCount && dayLink(plan.day + 1, "Next day")}
+              </nav>
+            ) : (
+              <small>Homeroom</small>
+            )}
             <div className="row">
               <input
                 aria-label="Deck title"
@@ -286,7 +338,7 @@ export function DeckEditor({ initial, route, left, start = 0, seeded = false, st
                   if (title !== deck.title) commit(push(h, { ...deck, title }));
                 }}
               />
-              <a className="control chip" href="/">
+              <a className="control chip" href={demo ? "/demo/mvp" : "/"}>
                 <Icon name="plus" size={14} />
                 New deck
               </a>
@@ -303,9 +355,7 @@ export function DeckEditor({ initial, route, left, start = 0, seeded = false, st
             Lesson context
             <Icon name="chevron" size={14} />
           </button>
-          {menu === "context" && (
-            <div className="menu context-info">{context || "No lesson context yet."}</div>
-          )}
+          {menu === "context" && <div className="menu context-info">{context || "No lesson context yet."}</div>}
           <span className="status" role="status">
             {!pending && status === "Saved" && <Icon name="check" size={16} />}
             {pending ? "Unsaved preview" : status}
@@ -335,7 +385,7 @@ export function DeckEditor({ initial, route, left, start = 0, seeded = false, st
               {exportLabel}
             </a>
           ) : (
-            <button className="primary" onClick={() => window.print()}>
+            <button className="primary" onClick={() => (demo ? setPrinting(true) : window.print())}>
               {exportLabel}
             </button>
           )}
@@ -395,9 +445,7 @@ export function DeckEditor({ initial, route, left, start = 0, seeded = false, st
             <button
               disabled={deck.slides.length === 1}
               onClick={() => {
-                const slides = deck.slides
-                  .filter((s) => s.id !== slide.id)
-                  .map((s, position) => ({ ...s, position }));
+                const slides = deck.slides.filter((s) => s.id !== slide.id).map((s, position) => ({ ...s, position }));
                 commit(push(h, { ...deck, slides }));
                 select(none);
               }}
@@ -599,7 +647,7 @@ export function DeckEditor({ initial, route, left, start = 0, seeded = false, st
           left={remaining}
           setLeft={(n) => {
             setRemaining(n);
-            if (!route)
+            if (!route && !demo)
               try {
                 localStorage.setItem(allowanceKey, String(n));
               } catch {}
@@ -640,7 +688,7 @@ export function DeckEditor({ initial, route, left, start = 0, seeded = false, st
           exit={exit}
         />
       )}
-      {!route && (
+      {!route && !demo && (
         <div className="printing">
           {deck.slides.map((s) => (
             <Slide key={s.id} slide={s} />

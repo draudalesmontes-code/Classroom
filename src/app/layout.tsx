@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import Link from "next/link";
 import { signOut } from "@/app/login/actions";
 import { teacherContext } from "@/lib/teacher";
+import { PageShell } from "./page-shell";
 import "./theme.css";
 import "./globals.css";
 
@@ -22,42 +23,41 @@ export const metadata: Metadata = {
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const session = await teacherContext();
-  const name = session.ok ? session.teacher.name : "Signed out";
   const path = (await headers()).get("x-homeroom-path") ?? "";
-  const home = path === "/" || path === "/demo/editor" || /^\/plans\/[^/]+\/days\/\d+$/.test(path);
+  const session = path === "/demo/mvp" ? null : await teacherContext();
+  const name = session?.ok ? session.teacher.name : "Signed out";
   return (
     <html lang="en">
       <body className={nunito.className}>
         <a className="skip" href="#main">
           Skip to content
         </a>
-        {home ? null : (
-        <header className="topbar">
-          <Link href="/" className="wordmark">
-            Home<span>room</span>
-          </Link>
-          <nav>
-            <Link href="/">Decks</Link>
-            <Link href="/plans/new">New plan</Link>
-            <Link href="/settings">Usage</Link>
-          </nav>
-          <div className="who">
-            <span>{name}</span>
-            {session.ok ? (
-              <form action={signOut}>
-                <button className="text-button" type="submit">
-                  Sign out
-                </button>
-              </form>
-            ) : null}
-          </div>
-        </header>
-        )}
-        <div className={home ? "home-root" : "content"} id="main">
+        <PageShell
+          header={
+            <header className="topbar">
+              <Link href="/" className="wordmark">
+                Home<span>room</span>
+              </Link>
+              <nav>
+                <Link href="/">Decks</Link>
+                <Link href="/plans/new">New plan</Link>
+                <Link href="/settings">Usage</Link>
+              </nav>
+              <div className="who">
+                <span>{name}</span>
+                {session?.ok ? (
+                  <form action={signOut}>
+                    <button className="text-button" type="submit">
+                      Sign out
+                    </button>
+                  </form>
+                ) : null}
+              </div>
+            </header>
+          }
+        >
           {children}
-        </div>
-        {home ? null : <p className="foot">No third-party analytics.</p>}
+        </PageShell>
       </body>
     </html>
   );

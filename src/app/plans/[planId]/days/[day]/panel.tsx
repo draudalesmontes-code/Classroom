@@ -13,7 +13,7 @@ import {
 } from "@/lib/editor/images";
 import { sampleImages } from "@/lib/editor/sample-deck";
 import type { EditorDeck, EditorSlide, ImagePick, Selection } from "@/lib/editor/types";
-import { describeAnimations, resolveTargets } from "@/lib/editor/targets";
+import { animateButtonLabel, describeAnimations, resolveTargets } from "@/lib/editor/targets";
 import { ask, type Operation, type Route } from "./editor-actions";
 
 const titles = {
@@ -269,7 +269,7 @@ export function Panel({
               : image
                 ? "Search"
                 : mode === "animate"
-                  ? scope.label
+                  ? animateButtonLabel(scope.targets, animations, scope.label)
                   : mode === "chat"
                     ? "Send"
                     : mode === "regen"

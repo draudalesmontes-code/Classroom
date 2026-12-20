@@ -13,7 +13,7 @@ import {
   suggestImageDescription,
 } from "../src/lib/editor/images";
 import { recapProposal, sampleDeck } from "../src/lib/editor/sample-deck";
-import { animationTargets, describeAnimations, resolveTargets } from "../src/lib/editor/targets";
+import { animateButtonLabel, animationTargets, describeAnimations, resolveTargets } from "../src/lib/editor/targets";
 import { textElements, type Selection } from "../src/lib/editor/types";
 import { emptyLessonContext } from "../src/lib/lesson-context";
 import { openAiRequestError, publicError } from "../src/lib/errors";
@@ -30,6 +30,14 @@ test("animation labels only count elements with steps", () => {
       { slideId: "s4", steps: parseAnimationRequest(prompt, targets[0].elements) },
     ]);
   const steps = parseAnimationRequest("make the bullets bounce in", targets[0].elements);
+  const button = (steps: ReturnType<typeof parseAnimationRequest>) =>
+    animateButtonLabel(targets, [{ slideId: "s4", steps }], "Animate slide 4");
+  assert.equal(label("make the bullets bounce in"), "Will edit: slide 4 (3 bullets)");
+  assert.equal(button(steps), "Animate 3 bullets");
+  assert.equal(button([]), "Animate slide 4");
+  assert.equal(button(parseAnimationRequest("fade title, bullets and image", targets[0].elements)), "Animate slide 4");
+  const multi = resolveTargets(sampleDeck(), { kind: "slides", slideIds: ["s3", "s4"] }, "s4", "Animate");
+  assert.equal(animateButtonLabel(multi.targets, [], multi.label), "Animate 2 slides");
   const animated = animationTargets(targets, [{ slideId: "s4", steps }]);
   assert.deepEqual(
     animated[0].elements.map((e) => e.id),

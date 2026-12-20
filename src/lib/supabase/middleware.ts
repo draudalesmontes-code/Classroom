@@ -13,6 +13,7 @@ function continueWith(request: NextRequest): NextResponse {
 }
 
 export async function updateSession(request: NextRequest) {
+  if (request.nextUrl.pathname === "/demo/mvp") return continueWith(request);
   const env = supabaseEnv();
   const url = request.nextUrl.clone();
   if (!env) {

@@ -8,7 +8,7 @@ export type Target = {
   range?: { start: number; end: number };
 };
 
-export function describeTarget(target: Target) {
+function targetDetail(target: Target) {
   const parts: string[] = [];
   for (const kind of ["title", "body", "bullet", "image"]) {
     const count = target.elements.filter((e) => e.kind === kind).length;
@@ -18,7 +18,11 @@ export function describeTarget(target: Target) {
   }
   const first = target.elements[0];
   const location = first?.kind === "bullet" ? "bullet " + first.position : first?.kind;
-  const detail = target.range ? "highlighted text in " + location : parts.join(", ");
+  return target.range ? "highlighted text in " + location : parts.join(", ");
+}
+
+export function describeTarget(target: Target) {
+  const detail = targetDetail(target);
   return "slide " + (target.position + 1) + " (" + (detail || "no steps") + ")";
 }
 
@@ -31,6 +35,20 @@ export function animationTargets(
     const elements = target.elements.filter((e) => steps.some((step) => step.elementId === e.id));
     return { ...target, elements, range: elements.length ? target.range : undefined };
   });
+}
+
+export function animateButtonLabel(
+  targets: Target[],
+  animations: { slideId: string; steps: AnimationStep[] }[],
+  fallback: string,
+) {
+  if (targets.length !== 1) return fallback;
+  const [animated] = animationTargets(targets, animations);
+  if (!animated.elements.length) return fallback;
+  if (animated.elements.length === targets[0].elements.length && fallback === "Animate slide " + (animated.position + 1)) {
+    return fallback;
+  }
+  return "Animate " + targetDetail(animated);
 }
 
 export function describeAnimations(

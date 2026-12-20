@@ -1,5 +1,5 @@
 import { MockEditor } from "./mock-editor";
-import { LIMITS } from "../limits";
+import { requestedSlides } from "../lesson-context";
 import { repairDeck, repairOutline, bestChunk } from "./repair";
 import { claimPool, shortTitle } from "./text";
 import type { DeckDraft, DeckRequest, LessonProvider, OutlineDraft, OutlineRequest, SlideDraft } from "./types";
@@ -16,9 +16,11 @@ export class SampleLessonProvider extends MockEditor implements LessonProvider {
       const points = slice.map((claim) => ({ text: claim.text, chunkIds: [claim.chunkId] }));
       return {
         title: shortTitle(points[0]?.text ?? input.titleHint, `Day ${index + 1}`),
-        objectives: points[0]
-          ? `Students can explain this idea from the source: ${points[0].text}`
-          : "Students can explain the source in their own words.",
+        objectives:
+          input.lessonContext?.learningGoals ||
+          (points[0]
+            ? `Students can explain this idea from the source: ${points[0].text}`
+            : "Students can explain the source in their own words."),
         points,
       };
     });
@@ -33,19 +35,27 @@ export class SampleLessonProvider extends MockEditor implements LessonProvider {
     const chunks = input.chunks.map((chunk) => ({ id: chunk.id, text: chunk.text }));
     const pool = rotate(claimPool(chunks), input.dayIndex, input.dayCount);
     const slides: SlideDraft[] = [];
-    const opening = input.points
+    const approved = input.points
       .map((point) => {
         const match = bestChunk(point, chunks);
         return match.score > 0 ? { text: point, chunkId: match.chunk.id } : null;
       })
-      .filter((point): point is { text: string; chunkId: string } => point !== null)
-      .slice(0, 3);
+      .filter((point): point is { text: string; chunkId: string } => point !== null);
+    const count = requestedSlides(input.lessonContext);
+    const density = input.lessonContext?.textDensity;
+    const size = density === "light" ? 1 : density === "detailed" ? 3 : 2;
     const groups: { text: string; chunkId: string }[][] = [];
-    if (opening.length > 0) groups.push(opening);
-    for (let index = 0; index < pool.length && groups.length < 10; index += 2) {
-      groups.push(pool.slice(index, index + 2));
+    const limit = count ?? 10;
+    const perSlide = Math.max(density ? size : 3, Math.ceil(approved.length / limit));
+    for (let i = 0; i < approved.length; i += perSlide) groups.push(approved.slice(i, i + perSlide));
+    const remaining = pool.filter((claim) => !approved.some((point) => point.text === claim.text));
+    const stride = count
+      ? Math.min(size, Math.max(1, Math.floor(remaining.length / Math.max(1, limit - groups.length))))
+      : size;
+    for (let i = 0; i < remaining.length && groups.length < limit; i += stride) {
+      groups.push(remaining.slice(i, i + stride));
     }
-    groups.slice(0, 10).forEach((group, index) => {
+    groups.forEach((group, index) => {
       const bullets = group.map((claim) => claim.text).slice(0, 3);
       const title = index === 0 ? input.dayTitle : shortTitle(bullets[0] ?? input.dayTitle, input.dayTitle);
       slides.push({
@@ -54,7 +64,7 @@ export class SampleLessonProvider extends MockEditor implements LessonProvider {
         notes:
           index === 0
             ? `Open with the goal for the day. ${input.objectives}`
-            : `Talk through each line, then ask a student to say it back: ${bullets[0] ?? ""}`,
+            : `Talk through each line, starting with this idea: ${bullets[0] ?? ""}`,
         citations: [
           { target: "title", targetIndex: 0, chunkId: group[0]?.chunkId ?? chunks[0]!.id, claim: title },
           ...bullets.map((bullet, bulletIndex) => ({
@@ -66,7 +76,7 @@ export class SampleLessonProvider extends MockEditor implements LessonProvider {
         ],
       });
     });
-    return repairDeck({ title: input.dayTitle, slides }, chunks);
+    return repairDeck({ title: input.dayTitle, slides }, chunks, count);
   }
 }
 

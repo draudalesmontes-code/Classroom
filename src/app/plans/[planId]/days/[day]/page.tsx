@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { StartBlankDay } from "../../start-blank-day";
 import { DeckEditor } from "./deck-editor";
 import { SignedOut } from "@/components/signed-out";
-import { loadEditorDeck, getPlan, monthlyImageAllowance, loadLessonContext } from "@/lib/data";
+import { loadEditorDeck, getPlan, listSources, monthlyImageAllowance, loadLessonContext } from "@/lib/data";
 import { isUuid } from "@/lib/ids";
 import { lessonContextToPrompt } from "@/lib/lesson-context";
 import { teacherContext } from "@/lib/teacher";
@@ -21,10 +22,15 @@ export default async function DayPage({ params }: { params: Promise<{ planId: st
     loadLessonContext(session.teacher.id, planId),
   ]);
   if (!deck || deck.slides.length === 0) {
+    const blank = plan.status === "ready" && !deck && !(await listSources(session.teacher.id, planId)).length;
     return (
       <section className="panel">
         <h1>Day {dayIndex} is not written yet</h1>
-        <p>Go back to the plan and write the remaining days.</p>
+        {blank ? (
+          <StartBlankDay planId={planId} day={dayIndex} />
+        ) : (
+          <p>Go back to the plan and write the remaining days.</p>
+        )}
         <Link className="button" href={`/plans/${planId}`}>
           Plan overview
         </Link>
@@ -35,7 +41,7 @@ export default async function DayPage({ params }: { params: Promise<{ planId: st
     <DeckEditor
       key={deck.id}
       initial={deck}
-      route={{ planId, day: dayIndex }}
+      route={{ planId, day: dayIndex, dayCount: plan.dayCount }}
       left={allowance.left}
       context={lessonContextToPrompt(context && { ...context, sourceFiles: [] })}
     />

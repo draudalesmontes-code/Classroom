@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { StartBlankDay } from "./start-blank-day";
 import { ContinueDecks } from "./continue-decks";
 import { OutlineDraft } from "./outline-draft";
 import { OutlineEditor } from "./outline-editor";
@@ -55,7 +56,7 @@ export default async function PlanPage({ params }: { params: Promise<{ planId: s
       <OutlineEditor
         planId={planId}
         title={plan.title}
-        dayCount={plan.dayCount}
+        sources={sources.map((source) => source.filename || source.title || source.url || "Source")}
         days={outline.map((day) => ({
           title: day.title,
           objectives: day.objectives,
@@ -71,18 +72,20 @@ export default async function PlanPage({ params }: { params: Promise<{ planId: s
   const missing = Array.from({ length: plan.dayCount }, (_, index) => index + 1).filter(
     (day) => !decks.some((deck) => deck.dayIndex === day),
   );
-  const blankWeek = sources.length === 0 && decks.length === 0;
+  const blankWeek = sources.length === 0 && missing.length > 0;
   return (
     <>
-      {ai.mode === "sample" ? <SampleBanner model={ai.model} /> : null}
+      {sources.length > 0 && ai.mode === "sample" ? <SampleBanner model={ai.model} /> : null}
       <div className="overview-head">
         <div>
           <p className="fine">{statusLabel(status)}</p>
           <h1>{title}</h1>
           <p className="lede">
             {blankWeek
-              ? `${plan.dayCount} blank ${plan.dayCount === 1 ? "day" : "days"}.`
-              : `${plan.dayCount} linked ${plan.dayCount === 1 ? "deck" : "decks"}. Open a day, then use previous and next to move through the plan.`}
+              ? "Choose a day to start a blank deck or continue editing."
+              : plan.dayCount === 1
+                ? "Open your deck to edit, present or export it."
+                : `${plan.dayCount} linked decks. Open a day, then use previous and next to move through the plan.`}
           </p>
         </div>
         <DeletePlanButton planId={planId} label="Remove plan" />
@@ -104,7 +107,11 @@ export default async function PlanPage({ params }: { params: Promise<{ planId: s
               <article key={day} className="panel">
                 <p className="fine">Day {day}</p>
                 <h2>{outlineDay?.title || `Day ${day}`}</h2>
-                {sources.length > 0 ? <p>This deck is still waiting to be written.</p> : null}
+                {sources.length > 0 ? (
+                  <p>This deck is still waiting to be written.</p>
+                ) : (
+                  <StartBlankDay planId={planId} day={day} />
+                )}
               </article>
             );
           }

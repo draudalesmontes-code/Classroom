@@ -21,11 +21,10 @@ export type SlideInput = {
 
 export function normalizeOutline(
   input: OutlineInput,
-  dayCount: number,
 ): { ok: true; value: OutlineInput } | { ok: false; error: string } {
   if (!input || !Array.isArray(input.days)) return { ok: false, error: "The outline was empty." };
-  if (input.days.length !== dayCount) {
-    return { ok: false, error: `Keep all ${dayCount} days. Add or remove points inside a day.` };
+  if (input.days.length < LIMITS.minDays || input.days.length > LIMITS.maxDays) {
+    return { ok: false, error: "Choose between 1 and 5 days." };
   }
   const title = cleanLine(input.title, LIMITS.maxTitle);
   const days = input.days.map((day, index) => {

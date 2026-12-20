@@ -12,6 +12,7 @@ import {
   insertDeck,
   listChunks,
   listOutline,
+  loadLessonContext,
   logUsage,
   noteStage,
   saveOutline,
@@ -22,6 +23,7 @@ import {
 import { UserError } from "./errors";
 import type { OutlineInput } from "./forms";
 import { normalizeOutline } from "./forms";
+import { requestedSlides } from "./lesson-context";
 import { LIMITS } from "./limits";
 import { citationLabel, composeSpeakerNotes } from "./notes";
 
@@ -41,6 +43,7 @@ export async function startOutline(teacherId: string, planId: string, retry: boo
     const provider = getLessonProvider((event) => logUsage(teacherId, planId, event));
     const outline = await provider.generateOutline({
       dayCount: plan.dayCount,
+      lessonContext: await loadLessonContext(teacherId, planId),
       titleHint: plan.title,
       chunks,
     });
@@ -58,7 +61,7 @@ export async function startOutline(teacherId: string, planId: string, retry: boo
 export async function approveOutline(teacherId: string, planId: string, input: OutlineInput): Promise<void> {
   const plan = await getPlan(teacherId, planId);
   if (!plan) throw new UserError("That plan was not found.");
-  const normalized = normalizeOutline(input, plan.dayCount);
+  const normalized = normalizeOutline(input);
   if (!normalized.ok) throw new UserError(normalized.error);
   await saveOutline(teacherId, planId, normalized.value, true);
 }
@@ -66,7 +69,7 @@ export async function approveOutline(teacherId: string, planId: string, input: O
 export async function persistOutline(teacherId: string, planId: string, input: OutlineInput): Promise<void> {
   const plan = await getPlan(teacherId, planId);
   if (!plan) throw new UserError("That plan was not found.");
-  const normalized = normalizeOutline(input, plan.dayCount);
+  const normalized = normalizeOutline(input);
   if (!normalized.ok) throw new UserError(normalized.error);
   await saveOutline(teacherId, planId, normalized.value, false);
 }
@@ -96,17 +99,19 @@ export async function writeDay(
     if (chunks.length === 0) throw new UserError("This plan has no source text.");
     await assertBudget(teacherId);
     const provider = getLessonProvider((event) => logUsage(teacherId, planId, event));
+    const lessonContext = await loadLessonContext(teacherId, planId);
     const deck = await provider.generateDeck({
       planTitle: plan.title || day.title,
       dayIndex,
       dayCount: plan.dayCount,
+      lessonContext,
       dayTitle: day.title,
       objectives: day.objectives,
       points: day.points.map((point) => point.text),
       otherDayTitles: outline.filter((item) => item.dayIndex !== dayIndex).map((item) => item.title),
       chunks,
     });
-    const slides = citedSlides(deck, chunks);
+    const slides = citedSlides(deck, chunks, requestedSlides(lessonContext));
     const inserted = await insertDeck(teacherId, planId, dayIndex, deck.title || day.title, slides);
     if (!inserted) {
       const existing = await getDeck(teacherId, planId, dayIndex);
@@ -137,9 +142,10 @@ export async function assertBudget(teacherId: string): Promise<void> {
 function citedSlides(
   deck: DeckDraft,
   chunks: { id: string; sourceTitle: string; sourceKind: string; url: string | null; filename: string | null; pageNumber: number | null; chunkIndex: number }[],
+  minimum: number = LIMITS.minSlides,
 ) {
   const byId = new Map(chunks.map((chunk) => [chunk.id, chunk]));
-  if (deck.slides.length < LIMITS.minSlides) throw new UserError("The deck came back too short. Try again.");
+  if (deck.slides.length < minimum) throw new UserError("The deck came back too short. Try again.");
   return deck.slides.map((slide) => {
     const citations = slide.citations.filter((citation) => byId.has(citation.chunkId));
     for (let index = 0; index < slide.bullets.length; index += 1) {

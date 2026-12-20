@@ -6,6 +6,11 @@ export function estimatedSlides(minutes: number): number {
   return Math.max(3, Math.round(minutes / 3.75));
 }
 
+export function requestedSlides(context?: LessonContext | null) {
+  const minutes = context?.classMinutes;
+  return minutes == null ? undefined : estimatedSlides(Math.max(15, Math.min(90, minutes)));
+}
+
 export function classLengthLabel(minutes: number): string {
   return `${minutes} min · ~${estimatedSlides(minutes)} slides`;
 }

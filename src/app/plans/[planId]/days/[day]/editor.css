@@ -692,7 +692,7 @@
     display: block;
     print-color-adjust: exact;
   }
-  .editor .printing .slide-size {
+  .editor .printing .slide-size:not(:last-child) {
     break-after: page;
   }
 }
@@ -803,3 +803,18 @@
 .editor .dialog:has(.animation-footer) {
   scroll-padding-bottom: 70px;
 }
+.editor .day-nav {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--sn-muted);
+}
+.editor .day-nav .control {
+  color: var(--sn-accentink);
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  text-decoration: underline;
+}
+.editor .heading input { max-width: min(38vw, 100%); }
