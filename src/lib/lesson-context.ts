@@ -139,7 +139,7 @@ export function lessonContextToPrompt(context: LessonContext | null | undefined)
   if (!context) return "";
   const lines: string[] = [];
   if (context.topic) lines.push(`Topic: ${context.topic}`);
-  if (context.level) lines.push(`Level or grade: ${context.level}`);
+  if (context.level) lines.push(`Student age / level: ${context.level}`);
   if (context.slideLanguage) lines.push(`Slide language: ${context.slideLanguage}`);
   if (context.textDensity) lines.push(`Text density: ${DENSITY_LABEL[context.textDensity]}`);
   if (context.learningGoals) lines.push(`Learning goals: ${context.learningGoals}`);

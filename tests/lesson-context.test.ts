@@ -47,7 +47,7 @@ test("unset lesson context is omitted rather than defaulted", () => {
     sourcePolicy: "sources-only",
   };
   const prompt = lessonContextToPrompt(set);
-  assert.match(prompt, /Level or grade: 6th grade/);
+  assert.match(prompt, /Student age \/ level: 6th grade/);
   assert.match(prompt, /Slide language: English/);
   assert.match(prompt, /Text density: Light/);
   assert.match(prompt, /Learning goals: Explain evaporation/);
@@ -89,7 +89,7 @@ test("unset lesson context is omitted rather than defaulted", () => {
     assert.equal(level.value.sourcePolicy, null);
     assert.equal(level.value.textDensity, null);
     const levelPrompt = lessonContextToPrompt(level.value);
-    assert.match(levelPrompt, /Level or grade: High school/);
+    assert.match(levelPrompt, /Student age \/ level: High school/);
     assert.equal(levelPrompt.includes("Use only my sources"), false);
     assert.equal(levelPrompt.includes("slides"), false);
   } else {

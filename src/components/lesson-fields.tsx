@@ -4,7 +4,16 @@ import { useState } from "react";
 import { Icon } from "@/components/icon";
 import { classLengthLabel } from "@/lib/lesson-context";
 
-const LEVELS = ["5th grade", "6th grade (1º ESO)", "2º ESO", "High school"];
+const LEVELS = [
+  "Ages 4–6 (Early primary)",
+  "Ages 6–8 (Lower primary)",
+  "Ages 8–10 (Upper primary)",
+  "Ages 10–12 (5th–6th grade)",
+  "Ages 12–14 (Middle school / 1º–2º ESO)",
+  "Ages 14–16 (High school / 3º–4º ESO)",
+  "Ages 16–18 (Upper high school / Bachillerato)",
+  "Ages 18+ (University / Adult)",
+];
 const LANGUAGES = ["English", "Español"];
 const DENSITIES = [
   { value: "light", label: "Light" },
@@ -37,7 +46,7 @@ export function LessonFields({
 
   const level = (
     <div>
-      <label htmlFor={id("level")}>Level or grade</label>
+      <label htmlFor={id("level")}>Student age</label>
       <select id={id("level")} name={name("level")} defaultValue="">
         <option value="">Choose…</option>
         {LEVELS.map((level) => (
