@@ -25,7 +25,8 @@ export function PptxButton({ href, deck, className = "button secondary" }: Props
             body: JSON.stringify(deck?.()),
           });
       if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? "Download failed");
-      if (!res.headers.get("content-type")?.includes("presentationml")) throw new Error("The server did not return a PowerPoint file. Please refresh and try again.");
+      if (!res.headers.get("content-type")?.includes("presentationml"))
+        throw new Error("The server did not return a PowerPoint file. Please refresh and try again.");
       const url = URL.createObjectURL(await res.blob());
       const a = document.createElement("a");
       a.href = url;
@@ -41,9 +42,15 @@ export function PptxButton({ href, deck, className = "button secondary" }: Props
     }
   }
   return (
-    <button type="button" className={className} onClick={download} disabled={busy} title={error || "Download PowerPoint (.pptx) for Google Slides"}>
+    <button
+      type="button"
+      className={className}
+      onClick={download}
+      disabled={busy}
+      title={error || "Download .pptx compatible with Microsoft PowerPoint and Google Slides"}
+    >
       <Icon name="slides" size={16} />
-      {busy ? "Preparing .pptx…" : error ? "Retry .pptx download" : "Download PowerPoint (.pptx)"}
+      {busy ? "Preparing .pptx…" : error ? "Retry .pptx download" : "PowerPoint / Google Slides (.pptx)"}
     </button>
   );
 }

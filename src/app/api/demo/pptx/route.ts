@@ -17,6 +17,8 @@ const style = z
     italic: z.boolean().optional(),
     underline: z.boolean().optional(),
     highlight: z.boolean().optional(),
+    align: z.enum(["left", "center", "right"]).optional(),
+    callout: z.boolean().optional(),
   })
   .optional();
 const element = z.object({

@@ -70,7 +70,7 @@ export function DeckEditor({ initial, route, demo, left, start = 0, seeded = fal
             ? (state as Mode)
             : undefined,
   );
-  const [menu, setMenu] = useState<"add" | "context" | { x: number; y: number }>();
+  const [menu, setMenu] = useState<"add" | "element" | "context" | { x: number; y: number }>();
   const [remaining, setRemaining] = useState(left);
   const [chatPrompt, setChatPrompt] = useState("");
   const [printing, setPrinting] = useState(false);
@@ -213,6 +213,20 @@ export function DeckEditor({ initial, route, demo, left, start = 0, seeded = fal
     close();
     setInserted(mode === "chat" || mode === "generate");
   }
+  function addElement(kind: "bullet" | "body", callout = false) {
+    const id = "el-" + crypto.randomUUID().slice(0, 8);
+    const maxPos = slide.elements.reduce((m, e) => Math.max(m, e.position), 0);
+    const next = {
+      id,
+      kind,
+      text: callout ? "Key takeaway: " : kind === "bullet" ? "New bullet point" : "Additional note",
+      position: maxPos + 1,
+      ...(callout ? { style: { callout: true } } : {}),
+    };
+    change({ elements: [...slide.elements, next] });
+    select({ kind: "elements", slideId: slide.id, elementIds: [id] });
+    setMenu(undefined);
+  }
   function add(duplicate = false) {
     insert({
       kind: "add_slide",
@@ -274,6 +288,18 @@ export function DeckEditor({ initial, route, demo, left, start = 0, seeded = fal
       if (ev.key === "Delete" && imageSelected) {
         change(withImage(slide));
         select(none);
+      } else if (ev.key === "Delete" && selection.kind === "elements" && selection.slideId === slide.id) {
+        const removable = selection.elementIds.filter((id) => {
+          const el = slide.elements.find((e) => e.id === id);
+          return el && el.kind !== "title";
+        });
+        if (removable.length) {
+          const remaining = slide.elements.filter((e) => !removable.includes(e.id));
+          if (remaining.length) {
+            change({ elements: remaining });
+            select(none);
+          }
+        }
       }
     }
     window.addEventListener("keydown", key);
@@ -443,6 +469,16 @@ export function DeckEditor({ initial, route, demo, left, start = 0, seeded = fal
             Add slide
             <Icon name="chevron" size={15} />
           </button>
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              setMenu(menu === "element" ? undefined : "element");
+            }}
+          >
+            <Icon name="plus" />
+            Add element
+            <Icon name="chevron" size={15} />
+          </button>
           <i />
           <button className="soft" onClick={() => open("add-image")}>
             <Icon name="image" size={17} />
@@ -471,6 +507,13 @@ export function DeckEditor({ initial, route, demo, left, start = 0, seeded = fal
               <Icon name="stars" />
               Generate with AI
             </button>
+          </div>
+        )}
+        {menu === "element" && (
+          <div className="menu add">
+            <button onClick={() => addElement("bullet")}>Bullet point</button>
+            <button onClick={() => addElement("body")}>Text note</button>
+            <button onClick={() => addElement("body", true)}>Callout box</button>
           </div>
         )}
         {typeof menu === "object" && (

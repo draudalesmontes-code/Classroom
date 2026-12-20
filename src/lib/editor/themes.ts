@@ -1,34 +1,364 @@
 import type { CSSProperties } from "react";
 import type { EditorSlide, Selection, TextStyle } from "./types";
 
-const sans = '"Source Sans 3", system-ui, sans-serif';
-const serif = 'Fraunces, Georgia, serif';
-export const themes = {
-  garden: { name: "Sunny Garden", background: "#FFFDF8", ink: "#2B2A22", accent: "#3F6244", heading: serif, body: sans },
-  "warm-paper": { name: "Warm Paper", background: "#FAF6EE", ink: "#2C221A", accent: "#B4532A", heading: "Georgia, Fraunces, serif", body: sans },
-  chalkboard: { name: "Chalkboard", background: "#1C352D", ink: "#F5F7F2", accent: "#F2C94C", heading: "Trebuchet MS, system-ui, sans-serif", body: sans },
-  ocean: { name: "Ocean Breeze", background: "#F2F8FB", ink: "#0F2D46", accent: "#0E7490", heading: "Georgia, serif", body: sans },
-  minimal: { name: "Minimal Studio", background: "#FFFFFF", ink: "#18181B", accent: "#374151", heading: "system-ui, sans-serif", body: "system-ui, sans-serif" },
-  "high-contrast": { name: "High Contrast", background: "#0A0A0A", ink: "#FFFFFF", accent: "#FFD60A", heading: "Arial, sans-serif", body: "Arial, sans-serif" },
-};
-export type DeckThemeId = keyof typeof themes;
-export const layouts = {
-  "title-cover": "Title Cover", "section-divider": "Section Divider", "title-bullets": "Title & Bullets",
-  "two-column": "Two Columns", "callout-quote": "Big Callout", "image-text": "Image + Text",
-};
-export type SlideLayoutId = keyof typeof layouts;
-export const fonts = {
-  nunito: ['Nunito, "Source Sans 3", system-ui, sans-serif', "Nunito"],
-  georgia: ['Georgia, "Times New Roman", serif', "Georgia Serif"],
-  inter: ["Inter, system-ui, -apple-system, sans-serif", "Inter Sans"],
-  merriweather: ["Merriweather, Fraunces, Georgia, serif", "Merriweather"],
-  mono: ["ui-monospace, SFMono-Regular, Menlo, monospace", "Monospace"],
+export const SLIDE_W = 13.333;
+export const SLIDE_H = 7.5;
+
+export type ChromeStyle =
+  | "top-band"
+  | "left-rail"
+  | "framed-card"
+  | "split-header"
+  | "bottom-bar"
+  | "corner-tab";
+
+export type DeckThemeSpec = {
+  name: string;
+  background: string;
+  surface: string;
+  ink: string;
+  muted: string;
+  accent: string;
+  accentSoft: string;
+  border: string;
+  onAccent: string;
+  chrome: ChromeStyle;
+  heading: string;
+  body: string;
+  pptxHeading: string;
+  pptxBody: string;
 };
 
-export function themeStyle(id: DeckThemeId = "garden") {
-  const t = Object.hasOwn(themes, id) ? themes[id] : themes.garden;
-  return { background: t.background, color: t.ink, fontFamily: t.body,
-    "--heading": t.heading, "--slide-accent": t.accent, "--slide-ink": t.ink };
+const nunito = 'Nunito, "Source Sans 3", Arial, sans-serif';
+const lato = 'Lato, "Source Sans 3", Arial, sans-serif';
+const merriweather = 'Merriweather, Fraunces, Georgia, serif';
+const georgia = 'Georgia, "Times New Roman", serif';
+const trebuchet = '"Trebuchet MS", Arial, sans-serif';
+const arial = "Arial, Helvetica, sans-serif";
+const verdana = "Verdana, Geneva, sans-serif";
+
+export const themes = {
+  garden: {
+    name: "Sunny Garden",
+    background: "#FFFDF8",
+    surface: "#F3F6EE",
+    ink: "#232B21",
+    muted: "#4A5848",
+    accent: "#2E5A36",
+    accentSoft: "#E2EFE4",
+    border: "#C5D6C7",
+    onAccent: "#FFFFFF",
+    chrome: "top-band",
+    heading: merriweather,
+    body: nunito,
+    pptxHeading: "Merriweather",
+    pptxBody: "Nunito",
+  },
+  "warm-paper": {
+    name: "Storybook Warm",
+    background: "#FAF6EE",
+    surface: "#F2E9DA",
+    ink: "#2C221A",
+    muted: "#5B493B",
+    accent: "#A8441F",
+    accentSoft: "#F5E2D8",
+    border: "#DCC7B4",
+    onAccent: "#FFFFFF",
+    chrome: "framed-card",
+    heading: georgia,
+    body: lato,
+    pptxHeading: "Georgia",
+    pptxBody: "Lato",
+  },
+  chalkboard: {
+    name: "Chalkboard",
+    background: "#1B342B",
+    surface: "#244338",
+    ink: "#F5F7F2",
+    muted: "#C8D6CE",
+    accent: "#F2C94C",
+    accentSoft: "#2D5244",
+    border: "#466E5E",
+    onAccent: "#111827",
+    chrome: "framed-card",
+    heading: trebuchet,
+    body: nunito,
+    pptxHeading: "Trebuchet MS",
+    pptxBody: "Nunito",
+  },
+  ocean: {
+    name: "Ocean Atlas",
+    background: "#F2F8FB",
+    surface: "#E4F1F7",
+    ink: "#0F2D46",
+    muted: "#355670",
+    accent: "#0C6680",
+    accentSoft: "#D7EDF5",
+    border: "#B3D5E3",
+    onAccent: "#FFFFFF",
+    chrome: "left-rail",
+    heading: georgia,
+    body: lato,
+    pptxHeading: "Georgia",
+    pptxBody: "Lato",
+  },
+  minimal: {
+    name: "Crisp Minimal",
+    background: "#FFFFFF",
+    surface: "#F4F5F7",
+    ink: "#18181B",
+    muted: "#52525B",
+    accent: "#334155",
+    accentSoft: "#E8EDF2",
+    border: "#D4D8DF",
+    onAccent: "#FFFFFF",
+    chrome: "bottom-bar",
+    heading: arial,
+    body: arial,
+    pptxHeading: "Arial",
+    pptxBody: "Arial",
+  },
+  "high-contrast": {
+    name: "High Contrast",
+    background: "#0A0A0A",
+    surface: "#1A1A1A",
+    ink: "#FFFFFF",
+    muted: "#D4D4D8",
+    accent: "#FFD60A",
+    accentSoft: "#26230D",
+    border: "#52525B",
+    onAccent: "#111827",
+    chrome: "top-band",
+    heading: arial,
+    body: arial,
+    pptxHeading: "Arial",
+    pptxBody: "Arial",
+  },
+  notebook: {
+    name: "Classic Notebook",
+    background: "#FCFBF7",
+    surface: "#F3F0E6",
+    ink: "#1E293B",
+    muted: "#475569",
+    accent: "#1D4ED8",
+    accentSoft: "#DBEAFE",
+    border: "#CBD5E1",
+    onAccent: "#FFFFFF",
+    chrome: "left-rail",
+    heading: georgia,
+    body: verdana,
+    pptxHeading: "Georgia",
+    pptxBody: "Verdana",
+  },
+  "science-lab": {
+    name: "Science Lab",
+    background: "#F5F9FA",
+    surface: "#E6F0F2",
+    ink: "#102A33",
+    muted: "#3B5862",
+    accent: "#0F6E67",
+    accentSoft: "#D6F5F0",
+    border: "#A7D3D0",
+    onAccent: "#FFFFFF",
+    chrome: "split-header",
+    heading: trebuchet,
+    body: lato,
+    pptxHeading: "Trebuchet MS",
+    pptxBody: "Lato",
+  },
+  terracotta: {
+    name: "Terracotta Studio",
+    background: "#FDF8F4",
+    surface: "#F6E9DF",
+    ink: "#332018",
+    muted: "#61453A",
+    accent: "#9A3412",
+    accentSoft: "#FBE3D4",
+    border: "#DFC3B2",
+    onAccent: "#FFFFFF",
+    chrome: "corner-tab",
+    heading: merriweather,
+    body: nunito,
+    pptxHeading: "Merriweather",
+    pptxBody: "Nunito",
+  },
+  forest: {
+    name: "Forest Fieldguide",
+    background: "#F4F7F3",
+    surface: "#E6EEE4",
+    ink: "#1B2B1E",
+    muted: "#435947",
+    accent: "#2D5A27",
+    accentSoft: "#DCEAD8",
+    border: "#B8CEB4",
+    onAccent: "#FFFFFF",
+    chrome: "split-header",
+    heading: georgia,
+    body: nunito,
+    pptxHeading: "Georgia",
+    pptxBody: "Nunito",
+  },
+  astronomy: {
+    name: "Midnight Astronomy",
+    background: "#10172A",
+    surface: "#1B2540",
+    ink: "#F8FAFC",
+    muted: "#CBD5E1",
+    accent: "#7DD3FC",
+    accentSoft: "#1E3454",
+    border: "#33486B",
+    onAccent: "#111827",
+    chrome: "bottom-bar",
+    heading: trebuchet,
+    body: lato,
+    pptxHeading: "Trebuchet MS",
+    pptxBody: "Lato",
+  },
+  lavender: {
+    name: "Lavender Seminar",
+    background: "#FAF8FD",
+    surface: "#EFEAF8",
+    ink: "#261C38",
+    muted: "#53456B",
+    accent: "#6D28D9",
+    accentSoft: "#E9DFFE",
+    border: "#CFC1EB",
+    onAccent: "#FFFFFF",
+    chrome: "corner-tab",
+    heading: merriweather,
+    body: lato,
+    pptxHeading: "Merriweather",
+    pptxBody: "Lato",
+  },
+} as const satisfies Record<string, DeckThemeSpec>;
+
+export type DeckThemeId = keyof typeof themes;
+
+export const layouts = {
+  "title-cover": "Title Cover",
+  "section-divider": "Section Divider",
+  "title-bullets": "Title & Bullets",
+  "two-column": "Two Columns",
+  "three-cards": "Three-Point Cards",
+  "big-stat": "Big Number / Stat",
+  "callout-quote": "Key Quote / Callout",
+  steps: "Numbered Steps",
+  "image-text": "Text + Image",
+  "image-left": "Image + Text",
+} as const;
+
+export type SlideLayoutId = keyof typeof layouts;
+
+// [cssFontStack, displayLabel, pptxAndGoogleSlidesFace]
+export const fonts = {
+  nunito: [nunito, "Nunito", "Nunito"],
+  lato: [lato, "Lato", "Lato"],
+  arial: [arial, "Arial", "Arial"],
+  trebuchet: [trebuchet, "Trebuchet MS", "Trebuchet MS"],
+  verdana: [verdana, "Verdana", "Verdana"],
+  georgia: [georgia, "Georgia Serif", "Georgia"],
+  merriweather: [merriweather, "Merriweather", "Merriweather"],
+  inter: ["Inter, Arial, sans-serif", "Inter Sans", "Inter"],
+  mono: ['"Courier New", Courier, monospace', "Courier New", "Courier New"],
+} as const;
+
+export function resolveTheme(id?: DeckThemeId): DeckThemeSpec {
+  return id && Object.hasOwn(themes, id) ? themes[id] : themes.garden;
+}
+
+export function resolveLayout(slide: Pick<EditorSlide, "layout" | "image">): SlideLayoutId {
+  if (slide.image) {
+    return slide.layout === "image-left" ? "image-left" : "image-text";
+  }
+  return slide.layout && Object.hasOwn(layouts, slide.layout) ? slide.layout : "title-bullets";
+}
+
+export type ChromeShape = {
+  shape: "rect" | "roundRect";
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  fill: string;
+  line?: string;
+  linePt?: number;
+  radius?: number;
+};
+
+/**
+ * Native 16:9 vector shapes for each template's visual chrome.
+ * Shared so both PPTX/Google Slides export and web canvas stay in lockstep.
+ */
+export function chromeShapes(theme: DeckThemeSpec, layout: SlideLayoutId): ChromeShape[] {
+  const fullBleed = layout === "title-cover" || layout === "section-divider";
+  switch (theme.chrome) {
+    case "top-band":
+      return [
+        { shape: "rect", x: 0, y: 0, w: SLIDE_W, h: 0.24, fill: theme.accent },
+        { shape: "rect", x: 0, y: 0.24, w: SLIDE_W, h: 0.05, fill: theme.border },
+      ];
+    case "left-rail":
+      return [
+        { shape: "rect", x: 0, y: 0, w: 0.3, h: SLIDE_H, fill: theme.accent },
+        { shape: "rect", x: 0.3, y: 0, w: 0.08, h: SLIDE_H, fill: theme.border },
+      ];
+    case "framed-card":
+      return [
+        { shape: "rect", x: 0, y: 0, w: SLIDE_W, h: SLIDE_H, fill: theme.surface },
+        {
+          shape: "roundRect",
+          x: 0.34,
+          y: 0.3,
+          w: SLIDE_W - 0.68,
+          h: SLIDE_H - 0.6,
+          fill: theme.background,
+          line: theme.border,
+          linePt: 1.25,
+          radius: 0.14,
+        },
+        { shape: "rect", x: 0.64, y: 0.3, w: 1.5, h: 0.1, fill: theme.accent },
+      ];
+    case "split-header":
+      if (fullBleed) {
+        return [
+          { shape: "rect", x: 0, y: 0, w: SLIDE_W, h: 0.18, fill: theme.accent },
+          { shape: "rect", x: 0, y: SLIDE_H - 0.18, w: SLIDE_W, h: 0.18, fill: theme.surface },
+        ];
+      }
+      return [
+        { shape: "rect", x: 0, y: 0, w: SLIDE_W, h: 1.72, fill: theme.surface },
+        { shape: "rect", x: 0, y: 1.72, w: SLIDE_W, h: 0.06, fill: theme.accent },
+      ];
+    case "bottom-bar":
+      return [
+        { shape: "rect", x: 0.65, y: 6.96, w: SLIDE_W - 1.3, h: 0.04, fill: theme.border },
+        { shape: "rect", x: SLIDE_W - 1.25, y: 6.94, w: 0.6, h: 0.12, fill: theme.accent },
+      ];
+    case "corner-tab":
+      return [
+        { shape: "rect", x: 0.65, y: 0, w: 1.65, h: 0.24, fill: theme.accent },
+        { shape: "rect", x: 0, y: SLIDE_H - 0.16, w: SLIDE_W, h: 0.16, fill: theme.surface },
+      ];
+  }
+}
+
+export function themeStyle(id: DeckThemeId = "garden"): CSSProperties {
+  const t = resolveTheme(id);
+  return {
+    background: t.background,
+    color: t.ink,
+    fontFamily: t.body,
+    "--heading": t.heading,
+    "--body-font": t.body,
+    "--slide-bg": t.background,
+    "--slide-surface": t.surface,
+    "--slide-ink": t.ink,
+    "--slide-muted": t.muted,
+    "--slide-accent": t.accent,
+    "--slide-accent-soft": t.accentSoft,
+    "--slide-border": t.border,
+    "--slide-on-accent": t.onAccent,
+  } as CSSProperties;
 }
 
 export function textStyle(style: TextStyle = {}): CSSProperties {
@@ -38,12 +368,13 @@ export function textStyle(style: TextStyle = {}): CSSProperties {
     fontWeight: style.bold == null ? undefined : style.bold ? 900 : 400,
     fontStyle: style.italic ? "italic" : undefined,
     textDecoration: style.underline ? "underline" : undefined,
+    textAlign: style.align,
     ...(style.highlight && { background: "#FFE681", color: "#18181B" }),
   };
 }
 
 export function formatTargets(slide: EditorSlide, selection: Selection) {
-  return slide.elements.filter(e => {
+  return slide.elements.filter((e) => {
     if (e.kind === "image") return false;
     if (selection.kind === "elements") return selection.slideId === slide.id && selection.elementIds.includes(e.id);
     if (selection.kind === "text") return selection.slideId === slide.id && selection.elementId === e.id;
@@ -53,5 +384,5 @@ export function formatTargets(slide: EditorSlide, selection: Selection) {
 
 export function formatElements(slide: EditorSlide, selection: Selection, patch: TextStyle) {
   const targets = formatTargets(slide, selection);
-  return slide.elements.map(e => targets.includes(e) ? { ...e, style: { ...e.style, ...patch } } : e);
+  return slide.elements.map((e) => (targets.includes(e) ? { ...e, style: { ...e.style, ...patch } } : e));
 }

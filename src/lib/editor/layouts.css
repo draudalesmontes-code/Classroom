@@ -1,52 +1,227 @@
 .editor .sheet[data-layout] {
   --sn-accentink: var(--slide-accent);
-  --sn-muted: var(--slide-ink);
+  --sn-muted: var(--slide-muted, var(--slide-ink));
   --sn-accent: var(--slide-accent);
   font-weight: 400;
+  overflow: hidden;
+  & .chrome-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+  }
+  & .chrome-shape {
+    position: absolute;
+    box-sizing: border-box;
+  }
+  & > .element,
+  & > .columns,
+  & > .section-flag {
+    position: relative;
+    z-index: 1;
+  }
+  &[data-chrome="left-rail"] {
+    padding-left: 6.4cqw;
+  }
+  &[data-chrome="top-band"] {
+    padding-top: 5.2cqw;
+  }
+  &[data-chrome="framed-card"] {
+    padding: 5.2cqw 5.8cqw;
+  }
+  &[data-chrome="bottom-bar"] {
+    padding-bottom: 5.5cqw;
+  }
+  &[data-chrome="split-header"]:not([data-layout="title-cover"]):not([data-layout="section-divider"]) {
+    & > .title {
+      min-height: 9cqw;
+      margin-bottom: 3.4cqw;
+    }
+  }
   & .title { font-family: var(--heading); }
   & .lines { font-weight: 400; }
   & .bullet:before { background: var(--slide-accent); }
+  & .element.callout {
+    margin-left: 0;
+    padding: 1.4cqw 1.8cqw 1.4cqw 2.2cqw;
+    background: var(--slide-accent-soft);
+    border: .2cqw solid var(--slide-border);
+    border-left: .8cqw solid var(--slide-accent);
+    border-radius: 1cqw;
+  }
+  & .element.callout:before { display: none; }
   & .media-slot {
     height: 28cqw;
     display: grid;
     place-items: center;
+    background: var(--slide-surface);
     border: .3cqw dashed var(--slide-accent);
     border-radius: 1cqw;
     color: var(--slide-accent);
   }
   & .media-slot svg { width: 6cqw; height: 6cqw; }
+  & .image img {
+    background: var(--slide-surface);
+    border: .18cqw solid var(--slide-border);
+  }
+  & .image small {
+    color: var(--slide-muted);
+  }
+
+  /* 1. Title Cover */
   &[data-layout="title-cover"], &[data-layout="section-divider"] {
     display: flex;
     flex-direction: column;
     justify-content: safe center;
-    & .title { font-size: 5.6cqw; }
+    & .title { font-size: 5.4cqw; }
   }
   &[data-layout="title-cover"] {
     text-align: center;
+    & .title {
+      padding-bottom: 1.8cqw;
+      margin-bottom: 2.2cqw;
+      position: relative;
+    }
+    & .title:after {
+      content: "";
+      display: block;
+      width: 10.5cqw;
+      height: .65cqw;
+      background: var(--slide-accent);
+      margin: 1.8cqw auto 0;
+    }
     & .bullet { margin: 0; }
     & .bullet:before { display: none; }
   }
+
+  /* 2. Section Divider */
   &[data-layout="section-divider"] {
-    border-left: 2cqw solid var(--slide-accent);
+    border-left: 2.8cqw solid var(--slide-accent);
+    padding-left: 6.5cqw;
     & .title { color: var(--slide-accent); }
+    & .bullet { margin: 0; }
+    & .bullet:before { display: none; }
   }
+
+  /* 4. Two Columns */
   &[data-layout="two-column"] .lines {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 4cqw;
-    & .element:nth-child(even) { border-left: .25cqw solid var(--slide-accent); padding-left: 2cqw; margin: 0; }
-    & .element:nth-child(even):before { display: none; }
-  }
-  &[data-layout="callout-quote"] .lines {
-    border: .35cqw solid var(--slide-accent);
-    padding: 2.4cqw;
-    border-radius: 1.5cqw;
-    & .element { margin: 0; }
+    gap: 2.2cqw;
+    & .element {
+      background: var(--slide-surface);
+      border: .18cqw solid var(--slide-border);
+      border-radius: 1cqw;
+      padding: 1.6cqw 2cqw;
+      margin: 0;
+    }
     & .element:before { display: none; }
-    & .element:first-child { font-size: 1.35em; }
   }
+
+  /* 5. Three-Point Cards */
+  &[data-layout="three-cards"] .lines {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 2cqw;
+    align-items: stretch;
+    & .element {
+      background: var(--slide-surface);
+      border: .18cqw solid var(--slide-border);
+      border-top: .75cqw solid var(--slide-accent);
+      border-radius: 1cqw;
+      padding: 1.8cqw 1.7cqw;
+      margin: 0;
+    }
+    & .element:before { display: none; }
+  }
+
+  /* 6. Big Number / Stat */
+  &[data-layout="big-stat"] .lines {
+    grid-template-columns: 0.85fr 1.15fr;
+    gap: 2.8cqw;
+    align-items: start;
+    & .element:first-child {
+      grid-row: 1 / span 6;
+      background: var(--slide-accent-soft);
+      border: .2cqw solid var(--slide-border);
+      border-top: .85cqw solid var(--slide-accent);
+      border-radius: 1.2cqw;
+      padding: 3.2cqw 2cqw;
+      margin: 0;
+      text-align: center;
+      font-family: var(--heading);
+      font-size: 2.1em;
+      font-weight: 900;
+      color: var(--slide-accent);
+    }
+    & .element:first-child:before { display: none; }
+  }
+
+  /* 7. Key Quote / Callout */
+  &[data-layout="callout-quote"] {
+    & .title {
+      text-align: center;
+      font-size: 2.6cqw;
+      color: var(--slide-muted);
+      margin-bottom: 1.8cqw;
+    }
+    & .lines {
+      background: var(--slide-accent-soft);
+      border: .22cqw solid var(--slide-border);
+      border-left: 1.1cqw solid var(--slide-accent);
+      padding: 2.8cqw 3.2cqw;
+      border-radius: 1.2cqw;
+      text-align: center;
+      & .element { margin: 0; }
+      & .element:before { display: none; }
+      & .element:first-child {
+        font-family: var(--heading);
+        font-size: 1.35em;
+        color: var(--slide-accent);
+      }
+    }
+  }
+
+  /* 8. Numbered Steps */
+  &[data-layout="steps"] .lines {
+    background: var(--slide-surface);
+    border: .18cqw solid var(--slide-border);
+    border-radius: 1.1cqw;
+    padding: 2.2cqw 2.4cqw;
+    counter-reset: slide-step;
+    gap: 1.5cqw;
+    & .element {
+      counter-increment: slide-step;
+      margin-left: 4.2cqw;
+    }
+    & .element:before {
+      content: counter(slide-step);
+      position: absolute;
+      left: -4.2cqw;
+      top: 0.05em;
+      width: 3cqw;
+      height: 3cqw;
+      border-radius: 50%;
+      background: var(--slide-accent);
+      color: var(--slide-on-accent);
+      font-size: 0.72em;
+      font-weight: 800;
+      display: grid;
+      place-items: center;
+    }
+    & .element.callout:before { display: none; }
+    & .element.callout { margin-left: 0; }
+  }
+
+  /* 9. Text + Image (Right) — matches PPTX 1:1 */
   &[data-layout="image-text"] .illustrated {
-    grid-template-columns: 1fr 1.1fr;
-    & .lines { grid-column: 2; grid-row: 1; }
+    grid-template-columns: 1.08fr 1fr;
+    & .lines { grid-column: 1; grid-row: 1; }
+    & .media-slot, & .image { grid-column: 2; grid-row: 1; }
+  }
+
+  /* 10. Image (Left) + Text — matches PPTX 1:1 */
+  &[data-layout="image-left"] .illustrated {
+    grid-template-columns: 1fr 1.08fr;
     & .media-slot, & .image { grid-column: 1; grid-row: 1; }
+    & .lines { grid-column: 2; grid-row: 1; }
   }
 }

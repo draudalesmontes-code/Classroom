@@ -3,7 +3,16 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { EditorSlide, Selection, SlideElement, ImagePick } from "@/lib/editor/types";
 import { playback, type AnimationStep } from "@/lib/editor/animations";
-import { themeStyle, textStyle, type DeckThemeId } from "@/lib/editor/themes";
+import {
+  chromeShapes,
+  resolveLayout,
+  resolveTheme,
+  SLIDE_H,
+  SLIDE_W,
+  textStyle,
+  themeStyle,
+  type DeckThemeId,
+} from "@/lib/editor/themes";
 import { Icon } from "../icon";
 import leaf from "./Leaf_Tissue_Structure.webp";
 import cell from "./Chloroplast.webp";
@@ -96,7 +105,13 @@ function Box({
   const ids = sel?.kind === "elements" ? sel.elementIds : [];
   const chosen = !!range || ids.includes(e.id);
   const image = e.kind === "image";
-  const label = e.kind === "bullet" ? "Bullet " + e.position : e.kind === "title" ? "Slide title" : e.kind;
+  const label = e.style?.callout
+    ? "Callout box"
+    : e.kind === "bullet"
+      ? "Bullet " + e.position
+      : e.kind === "title"
+        ? "Slide title"
+        : e.kind;
   const steps = play && playback(play.steps, play.auto).filter((s) => s.elementId === e.id);
   const hidden = steps?.length && steps[0].group > play!.group;
   useLayoutEffect(() => {
@@ -171,6 +186,7 @@ function Box({
       className={
         "element " +
         e.kind +
+        (e.style?.callout ? " callout" : "") +
         (chosen && !c?.panelOpen ? " chosen" : "") +
         (c?.target && !targeted ? " dim" : "") +
         (targeted ? " changing" : "")
@@ -235,7 +251,7 @@ function Box({
         ) : (
           <>
             {text}
-            {!text && c && <span className="placeholder">Click to add {e.kind}</span>}
+            {!text && c && <span className="placeholder">Click to add {e.style?.callout ? "callout" : e.kind}</span>}
           </>
         )}
       </div>
@@ -262,6 +278,11 @@ function Box({
 
 export function Slide({ slide, theme, controls, play }: { theme?: DeckThemeId; slide: EditorSlide; controls?: Controls; play?: Play }) {
   const sheet = useRef<HTMLDivElement>(null);
+  const resolvedTheme = resolveTheme(theme);
+  const resolvedLayout = resolveLayout(slide);
+  const shapes = chromeShapes(resolvedTheme, resolvedLayout);
+  const hasMediaSlot = !!slide.image || resolvedLayout === "image-text" || resolvedLayout === "image-left";
+
   useLayoutEffect(() => {
     const node = sheet.current!;
     const content = node.querySelector<HTMLElement>(".columns")!;
@@ -290,7 +311,8 @@ export function Slide({ slide, theme, controls, play }: { theme?: DeckThemeId; s
     <div className="slide-size">
       <div
         ref={sheet}
-        data-layout={slide.layout ?? "title-bullets"}
+        data-layout={resolvedLayout}
+        data-chrome={resolvedTheme.chrome}
         style={themeStyle(theme)}
         className={
           "sheet" +
@@ -300,13 +322,30 @@ export function Slide({ slide, theme, controls, play }: { theme?: DeckThemeId; s
         }
         onClick={() => controls?.select({ kind: "none" })}
       >
+        <div className="chrome-layer" aria-hidden="true">
+          {shapes.map((shape, i) => (
+            <div
+              key={i}
+              className="chrome-shape"
+              style={{
+                left: `${(shape.x / SLIDE_W) * 100}%`,
+                top: `${(shape.y / SLIDE_H) * 100}%`,
+                width: `${(shape.w / SLIDE_W) * 100}%`,
+                height: `${(shape.h / SLIDE_H) * 100}%`,
+                background: shape.fill,
+                border: shape.line ? `${(shape.linePt ?? 1) * 0.08}cqw solid ${shape.line}` : undefined,
+                borderRadius: shape.shape === "roundRect" ? "1.1cqw" : undefined,
+              }}
+            />
+          ))}
+        </div>
         {play && slide.marked && (
           <span className="section-flag">
             <Icon name="flag" />
           </span>
         )}
         {slide.elements.filter((e) => e.kind === "title").map(box)}
-        <div className={"columns" + (slide.image || slide.layout === "image-text" ? " illustrated" : "")}>
+        <div className={"columns" + (hasMediaSlot ? " illustrated" : "")}>
           <div
             className="lines"
             style={{
@@ -314,7 +353,7 @@ export function Slide({ slide, theme, controls, play }: { theme?: DeckThemeId; s
                 Math.min(
                   2.85,
                   Math.sqrt(
-                    (slide.image ? 2100 : 4300) /
+                    (hasMediaSlot ? 2100 : 4300) /
                       Math.max(
                         1,
                         body.reduce((n, e) => n + e.text.length, 0),
@@ -326,7 +365,11 @@ export function Slide({ slide, theme, controls, play }: { theme?: DeckThemeId; s
             {body.map(box)}
           </div>
           {slide.elements.filter((e) => e.kind === "image").map(box)}
-          {!slide.image && slide.layout === "image-text" && <div className="media-slot"><Icon name="image" /></div>}
+          {!slide.image && hasMediaSlot && (
+            <div className="media-slot">
+              <Icon name="image" />
+            </div>
+          )}
         </div>
       </div>
     </div>

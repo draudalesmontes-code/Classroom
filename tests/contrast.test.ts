@@ -69,10 +69,22 @@ function luminance(hex: string): number {
   return 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0);
 }
 
-test("all six slide themes and text highlights meet AA contrast", () => {
-  assert.equal(Object.keys(themes).length, 6);
+test("all twelve slide themes and text highlights meet AA contrast", () => {
+  assert.equal(Object.keys(themes).length, 12);
   for (const t of Object.values(themes)) {
-    for (const color of [t.ink, t.accent]) assert.ok(contrast(color, t.background) >= 4.5, t.name);
+    for (const [fg, bg, label] of [
+      [t.ink, t.background, "ink/background"],
+      [t.ink, t.surface, "ink/surface"],
+      [t.ink, t.accentSoft, "ink/accentSoft"],
+      [t.muted, t.background, "muted/background"],
+      [t.muted, t.surface, "muted/surface"],
+      [t.accent, t.background, "accent/background"],
+      [t.accent, t.surface, "accent/surface"],
+      [t.accent, t.accentSoft, "accent/accentSoft"],
+      [t.onAccent, t.accent, "onAccent/accent"],
+    ] as const) {
+      assert.ok(contrast(fg, bg) >= 4.5, `${t.name} ${label} (${fg} on ${bg}) = ${contrast(fg, bg).toFixed(2)}`);
+    }
   }
   const highlight = textStyle({highlight: true});
   assert.ok(contrast(String(highlight.color), String(highlight.background)) >= 4.5);

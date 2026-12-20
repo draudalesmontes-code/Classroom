@@ -4,6 +4,7 @@ import type { AnimationStep } from "./animations";
 import type { DeckThemeId, SlideLayoutId, fonts } from "./themes";
 
 export type FontFamilyId = keyof typeof fonts;
+export type TextAlign = "left" | "center" | "right";
 export type TextStyle = {
   fontFamily?: FontFamilyId;
   fontSize?: number;
@@ -11,6 +12,8 @@ export type TextStyle = {
   italic?: boolean;
   underline?: boolean;
   highlight?: boolean;
+  align?: TextAlign;
+  callout?: boolean;
 };
 
 export type SlideElement = {

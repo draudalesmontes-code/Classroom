@@ -92,11 +92,11 @@ test("formatting changes only selected elements and survives undo, redo and PDF 
   assert.deepEqual(redo(undo(state)).present.elements[2].style, style);
   assert.equal(textStyle(style).fontSize, "130%");
   assert.equal(formatElements(slide, {kind:"none"}, style)[0].style?.italic,true);
-  assert.deepEqual(Object.keys(layouts), ["title-cover","section-divider","title-bullets","two-column","callout-quote","image-text"]);
+  assert.deepEqual(Object.keys(layouts), ["title-cover","section-divider","title-bullets","two-column","three-cards","big-stat","callout-quote","steps","image-text","image-left"]);
   const html = deckDocument({planTitle:"Test", dayIndex:1, dayCount:1, deckTitle:"Test", theme:"chalkboard",
     slides:(Object.keys(layouts) as (keyof typeof layouts)[]).map(layout => ({...slide, elements, layout}))});
   for (const layout of Object.keys(layouts)) assert.ok(html.includes('data-layout="' + layout + '"'));
-  for (const value of ["#1C352D","ui-monospace","130%","font-weight:900","italic","underline","#FFE681"]) assert.ok(html.includes(value));
+  for (const value of ["#1B342B","Courier New","130%","font-weight:900","italic","underline","#FFE681"]) assert.ok(html.includes(value));
 });
 
 test("outline retains editing and approval without manual point creation", async () => {
