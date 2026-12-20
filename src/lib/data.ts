@@ -1,6 +1,6 @@
 import "server-only";
 
-import { textElements, type DocumentImage, type EditorDeck, type ImagePick, type SlideElement } from "./editor/types";
+import { textElements, type DocumentImage, type EditorDeck, type ImagePick, type SlideElement, type DeckThemeId } from "./editor/types";
 import { extractPdfImages } from "./sources/pdf-images";
 import type { AnimationStep } from "./editor/animations";
 import { imageAllowance } from "./editor/images";
@@ -43,7 +43,7 @@ export type OutlineDayRecord = {
   points: OutlinePointRecord[];
 };
 
-export type DeckLink = { planId: string; dayIndex: number; title: string };
+export type DeckLink = { planId: string; dayIndex: number; title: string; slideCount?: number; theme?: DeckThemeId; coverTitle?: string; coverSubtitle?: string };
 
 export type CitationRecord = {
   target: "title" | "bullet" | "notes";
@@ -180,13 +180,47 @@ export async function listPlans(userId: string): Promise<PlanSummary[]> {
 
 export async function listDeckLinks(userId: string): Promise<DeckLink[]> {
   const supabase = await userClient(userId);
-  const { data, error } = await supabase.from("decks").select("plan_id, day_index, title").order("day_index");
+  const { data, error } = await supabase.from("decks").select("id, plan_id, day_index, title").order("day_index");
   if (error) throw new UserError("Couldn't load your decks.");
-  return ((data ?? []) as { plan_id: string; day_index: number | string; title: string }[]).map((row) => ({
-    planId: row.plan_id,
-    dayIndex: asNumber(row.day_index),
-    title: row.title,
-  }));
+  const rows = (data ?? []) as { id: string; plan_id: string; day_index: number | string; title: string }[];
+  const deckIds = rows.map((row) => row.id);
+  type SlidePreviewRow = {
+    deck_id: string;
+    position: number | string;
+    title: string;
+    bullets: unknown;
+    elements: StoredElement[] | null;
+  };
+  let slides: SlidePreviewRow[] = [];
+  if (deckIds.length > 0) {
+    try {
+      slides = await supabase
+        .from("slides")
+        .select("deck_id, position, title, bullets, elements")
+        .in("deck_id", deckIds)
+        .order("position")
+        .then(unwrapList<SlidePreviewRow>);
+    } catch {
+      slides = [];
+    }
+  }
+  return rows.map((row) => {
+    const deckSlides = slides.filter((s) => s.deck_id === row.id);
+    const first = deckSlides[0];
+    const theme = first?.elements?.[0]?.design?.theme;
+    const titleEl = first?.elements?.find((el) => el.kind === "title");
+    const bodyEl = first?.elements?.find((el) => el.kind !== "title" && el.kind !== "image" && el.text.trim().length > 0);
+    const bullets = first ? asStrings(first.bullets) : [];
+    return {
+      planId: row.plan_id,
+      dayIndex: asNumber(row.day_index),
+      title: row.title,
+      slideCount: deckSlides.length,
+      theme,
+      coverTitle: titleEl?.text?.trim() || first?.title?.trim() || row.title,
+      coverSubtitle: bodyEl?.text?.trim() || bullets[0] || "",
+    };
+  });
 }
 
 export async function listSources(userId: string, planId: string): Promise<SourceRecord[]> {
@@ -600,7 +634,7 @@ export async function createSection(userId: string, name: string): Promise<Secti
   return { id: row.id, name: row.name, position: asNumber(row.position) };
 }
 
-export async function setPlanSection(userId: string, planId: string, sectionId: string): Promise<void> {
+export async function setPlanSection(userId: string, planId: string, sectionId: string | null): Promise<void> {
   const supabase = await userClient(userId);
   const { data, error } = await supabase.from("plans").update({ section_id: sectionId }).eq("id", planId).select("id");
   if (error) {

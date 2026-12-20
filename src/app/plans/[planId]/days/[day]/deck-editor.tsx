@@ -26,18 +26,27 @@ const none = { kind: "none" } as const;
 type Props = {
   initial: EditorDeck;
   route?: Route & { dayCount: number };
-  demo?: { day: number; dayCount: number; navigate: (day: number) => void; store: EditorStore };
+  demo?: {
+    day: number;
+    dayCount: number;
+    navigate: (day: number) => void;
+    onHome?: () => void;
+    onNewDeck?: () => void;
+    store: EditorStore;
+  };
   left: number;
   start?: number;
   seeded?: boolean;
   state?: string;
+  initialPresent?: boolean;
+  initialPrint?: boolean;
   context: string;
   documentImages?: DocumentImage[];
   /** Context & files backend; defaults to the signed-in plan when route is set. */
   contextApi?: ContextApi;
 };
 
-export function DeckEditor({ initial, route, demo, left, start = 0, seeded = false, state, context, documentImages: initialDocImages, contextApi }: Props) {
+export function DeckEditor({ initial, route, demo, left, start = 0, seeded = false, state, initialPresent = false, initialPrint = false, context, documentImages: initialDocImages, contextApi }: Props) {
   const [filesApi] = useState<ContextApi | undefined>(() => contextApi ?? (route ? routeContextApi(route) : undefined));
   const [drawerMounted, setDrawerMounted] = useState(false);
   const [regenBusy, setRegenBusy] = useState(false);
@@ -82,8 +91,8 @@ export function DeckEditor({ initial, route, demo, left, start = 0, seeded = fal
   const [formatMenu, setFormatMenu] = useState<FormatMenuId>(null);
   const [remaining, setRemaining] = useState(left);
   const [chatPrompt, setChatPrompt] = useState("");
-  const [printing, setPrinting] = useState(false);
-  const [present, setPresent] = useState(state === "present" || state === "present-marked");
+  const [printing, setPrinting] = useState(initialPrint);
+  const [present, setPresent] = useState(initialPresent || state === "present" || state === "present-marked");
   const [hint, setHint] = useState(false);
   const [highlight, setHighlight] = useState(0);
   const [preview, setPreview] = useState<{ steps: AnimationStep[]; runId: number }>();
@@ -429,13 +438,24 @@ export function DeckEditor({ initial, route, demo, left, start = 0, seeded = fal
     >
       <div className="workspace" inert={present}>
         <header>
-          {plan ? (
-            dayLink(0, route ? "Plan overview" : "Back to outline")
-          ) : (
-            <a className="control" href="/" aria-label="Back to home">
-              <Icon name="back" />
-            </a>
-          )}
+          <a
+            className="control home-nav"
+            href={demo ? "/demo/mvp" : "/"}
+            aria-label="All decks"
+            title="Save and return to all decks"
+            onClick={async (event) => {
+              event.preventDefault();
+              setStatus("Saving…");
+              const ok = await queue.current.then(() => store.save(latest.current.present)).catch(() => false);
+              if (ok) setStatus("Saved");
+              if (demo?.onHome) demo.onHome();
+              else location.assign(demo ? "/demo/mvp" : "/");
+            }}
+          >
+            <Icon name="home" size={16} />
+            <span>All decks</span>
+          </a>
+          {plan ? dayLink(0, route ? "Plan overview" : "Back to outline") : null}
           <div className="heading">
             {plan && plan.dayCount > 1 ? (
               <nav className="day-nav">
@@ -444,7 +464,18 @@ export function DeckEditor({ initial, route, demo, left, start = 0, seeded = fal
                 {plan.day < plan.dayCount && dayLink(plan.day + 1, "Next day")}
               </nav>
             ) : (
-              <small>Homeroom</small>
+              <a
+                className="brand-home"
+                href={demo ? "/demo/mvp" : "/"}
+                onClick={async (event) => {
+                  event.preventDefault();
+                  await queue.current.then(() => store.save(latest.current.present)).catch(() => false);
+                  if (demo?.onHome) demo.onHome();
+                  else location.assign(demo ? "/demo/mvp" : "/");
+                }}
+              >
+                Homeroom
+              </a>
             )}
             <div className="row">
               <input
@@ -461,7 +492,16 @@ export function DeckEditor({ initial, route, demo, left, start = 0, seeded = fal
                   if (title !== deck.title) commit(push(h, { ...deck, title }));
                 }}
               />
-              <a className="control chip" href={demo ? "/demo/mvp" : "/"}>
+              <a
+                className="control chip"
+                href={demo ? "/demo/mvp?new=1" : "/?new=1"}
+                onClick={async (event) => {
+                  event.preventDefault();
+                  await queue.current.then(() => store.save(latest.current.present)).catch(() => false);
+                  if (demo?.onNewDeck) demo.onNewDeck();
+                  else location.assign(demo ? "/demo/mvp?new=1" : "/?new=1");
+                }}
+              >
                 <Icon name="plus" size={14} />
                 New deck
               </a>

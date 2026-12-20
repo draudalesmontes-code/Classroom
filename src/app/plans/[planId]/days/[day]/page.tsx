@@ -8,8 +8,14 @@ import { isUuid } from "@/lib/ids";
 import { lessonContextToPrompt } from "@/lib/lesson-context";
 import { teacherContext } from "@/lib/teacher";
 
-export default async function DayPage({ params }: { params: Promise<{ planId: string; day: string }> }) {
-  const { planId, day } = await params;
+export default async function DayPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ planId: string; day: string }>;
+  searchParams: Promise<{ present?: string }>;
+}) {
+  const [{ planId, day }, query] = await Promise.all([params, searchParams]);
   const session = await teacherContext();
   if (!session.ok) return <SignedOut />;
   const dayIndex = Number(day);
@@ -43,6 +49,7 @@ export default async function DayPage({ params }: { params: Promise<{ planId: st
       initial={deck}
       route={{ planId, day: dayIndex, dayCount: plan.dayCount }}
       left={allowance.left}
+      initialPresent={query.present === "1"}
       context={lessonContextToPrompt(context && { ...context, sourceFiles: [] })}
     />
   );

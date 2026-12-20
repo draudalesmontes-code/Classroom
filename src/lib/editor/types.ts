@@ -83,3 +83,5 @@ export function textElements(title: string, bullets: string[]): SlideElement[] {
       : [{ id: "body", kind: "body" as const, text: "", position: 1 }]),
   ];
 }
+
+export type { DeckThemeId };

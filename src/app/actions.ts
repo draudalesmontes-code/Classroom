@@ -278,3 +278,35 @@ export async function removePlan(planId: string): Promise<ActionResult> {
     return { ok: false, error: publicError(error) };
   }
 }
+
+export async function movePlanSection(planId: string, sectionId: string | null): Promise<ActionResult> {
+  const session = await teacherContext();
+  if (!session.ok) return { ok: false, error: sessionMessage() };
+  if (!isUuid(planId)) return { ok: false, error: "That plan was not found." };
+  if (sectionId !== null && !isUuid(sectionId)) return { ok: false, error: "That section was not found." };
+  try {
+    if (sectionId !== null) {
+      const sections = await listSections(session.teacher.id);
+      if (!sections.some((section) => section.id === sectionId)) {
+        return { ok: false, error: "That section was not found." };
+      }
+    }
+    await setPlanSection(session.teacher.id, planId, sectionId);
+    revalidatePath("/");
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: publicError(error) };
+  }
+}
+
+export async function createSectionClient(name: string): Promise<ActionResult<{ section: { id: string; name: string } }>> {
+  const session = await teacherContext();
+  if (!session.ok) return { ok: false, error: sessionMessage() };
+  try {
+    const section = await createSection(session.teacher.id, name);
+    revalidatePath("/");
+    return { ok: true, section: { id: section.id, name: section.name } };
+  } catch (error) {
+    return { ok: false, error: publicError(error) };
+  }
+}

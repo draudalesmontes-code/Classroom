@@ -165,6 +165,30 @@ export function Icon({
           <path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
         </svg>
       );
+    case "search":
+      return (
+        <svg {...props}>
+          <circle cx="11" cy="11" r="6.5" />
+          <path d="M16 16l4 4" />
+        </svg>
+      );
+    case "trash":
+      return (
+        <svg {...props}>
+          <path d="M4 7h16" />
+          <path d="M9 7V4h6v3" />
+          <path d="M6 7l1 13h10l1-13" />
+          <path d="M10 11v6M14 11v6" />
+        </svg>
+      );
+    case "printer":
+      return (
+        <svg {...props}>
+          <path d="M7 9V4h10v5" />
+          <rect x="4" y="9" width="16" height="8" rx="2" />
+          <path d="M7 14h10v6H7z" />
+        </svg>
+      );
     case "x":
       return (
         <svg {...props}>
