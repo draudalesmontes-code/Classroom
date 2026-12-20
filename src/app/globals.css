@@ -851,3 +851,5 @@ textarea { min-height: 88px; resize: vertical; }
 .attach-docs-remove { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--sn-border, #c9b98a); background: transparent; color: var(--sn-ink, #2b2a26); font: inherit; font-size: 0.85rem; font-weight: 700; cursor: pointer; }
 .attach-docs-remove:focus-visible { outline: 3px solid var(--sn-ink, #2b2a26); outline-offset: 2px; }
 .attach-docs-button:disabled { opacity: 0.6; cursor: not-allowed; }
+
+.attach-docs-clear { background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font-size: 0.85rem; opacity: 0.8; }

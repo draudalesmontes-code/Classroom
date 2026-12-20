@@ -136,6 +136,13 @@ export function BuildBox({
                   </button>
                 </li>
               ))}
+              {files.length >= 2 ? (
+                <li>
+                  <button type="button" className="attach-docs-clear" onClick={() => setFiles([])}>
+                    Clear all
+                  </button>
+                </li>
+              ) : null}
             </ul>
           ) : null}
         </section>
