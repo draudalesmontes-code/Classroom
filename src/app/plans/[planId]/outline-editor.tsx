@@ -7,9 +7,10 @@ import { normalizeOutline, type OutlineInput } from "@/lib/forms";
 import { Icon } from "@/components/icon";
 import { SampleBanner } from "@/components/sample-banner";
 import { GenerationProgress } from "@/components/generation-progress";
+import { SLIDE_COUNT, clampSlideCount } from "@/lib/lesson-context";
 
 type Point = { key: string; text: string };
-type Day = { key: string; title: string; objectives: string; points: Point[] };
+type Day = { key: string; title: string; objectives: string; points: Point[]; slideCount: number };
 
 export function OutlineEditor({
   planId,
@@ -19,15 +20,19 @@ export function OutlineEditor({
   days,
   sample,
   model,
+  defaultSlides = 12,
 }: {
   planId: string;
   title: string;
   sources: string[];
   onDemoSave?: (outline: OutlineInput, approve: boolean) => Promise<void>;
-  days: { title: string; objectives: string; points: string[] }[];
+  days: { title: string; objectives: string; points: string[]; slideCount?: number }[];
   sample: boolean;
   model: string;
+  /** Starting slide count per day, from class length (about 1 slide per 3:45). */
+  defaultSlides?: number;
 }) {
+  const startSlides = clampSlideCount(defaultSlides) ?? 12;
   const router = useRouter();
   const [planTitle, setPlanTitle] = useState(title);
   const [draft, setDraft] = useState<Day[]>(() =>
@@ -36,9 +41,11 @@ export function OutlineEditor({
       title: day.title,
       objectives: day.objectives,
       points: day.points.map((point, pointIndex) => ({ key: `p-${index}-${pointIndex}`, text: point })),
+      slideCount: clampSlideCount(day.slideCount) ?? startSlides,
     })),
   );
   const dayCount = draft.length;
+  const totalSlides = draft.reduce((sum, day) => sum + day.slideCount, 0);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
@@ -50,6 +57,7 @@ export function OutlineEditor({
         title: day.title,
         objectives: day.objectives,
         points: day.points.map((point) => point.text),
+        slideCount: day.slideCount,
       })),
     };
   }
@@ -101,7 +109,7 @@ export function OutlineEditor({
       let retry = true;
       let done = false;
       for (let attempt = 0; attempt < 20 && !done; attempt += 1) {
-        const result = await generateDay(planId, day, retry);
+        const result = await generateDay(planId, day, retry, draft[day - 1]?.slideCount);
         retry = false;
         if (!result.ok) {
           setError(result.error);
@@ -204,17 +212,42 @@ export function OutlineEditor({
                 onChange={(event) => updateDay(index, { objectives: event.target.value })}
               />
             </label>
-            <p className="mini-deck-label">Planned slides</p>
-            <div className="mini-deck" aria-label={`Day ${index + 1} slide preview`}>
-              {previewSlides(day).map((slide, slideIndex, all) => (
-                <div key={slideIndex} className={slideIndex === 0 ? "mini-slide is-cover" : "mini-slide"}>
-                  <span className="mini-slide-kicker">
-                    {"Slide " + (slideIndex + 1) + (slideIndex === 0 ? " · Cover" : slideIndex === all.length - 1 ? " · Wrap-up" : "")}
-                  </span>
-                  <span className="mini-slide-heading">{slide.heading}</span>
-                  {slide.body ? <span className="mini-slide-body">{slide.body}</span> : null}
-                </div>
-              ))}
+            <div className="day-plan">
+              <div className="day-topics">
+                <p className="day-topics-label">Topics covered</p>
+                {topics(day).length ? (
+                  <ul className="day-topics-list" aria-label={`Day ${index + 1} topics covered`}>
+                    {topics(day).map((topic, topicIndex) => (
+                      <li key={topicIndex}>{topic}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="day-topics-empty">Topics appear here once the outline is drafted.</p>
+                )}
+              </div>
+              <div className="slide-stepper" role="group" aria-label={`Day ${index + 1} slide count`}>
+                <button
+                  type="button"
+                  className="stepper-button"
+                  aria-label={`Remove a slide from Day ${index + 1}`}
+                  disabled={day.slideCount <= SLIDE_COUNT.min}
+                  onClick={() => updateDay(index, { slideCount: Math.max(SLIDE_COUNT.min, day.slideCount - 1) })}
+                >
+                  −
+                </button>
+                <output className="stepper-value" aria-live="polite">
+                  <strong>{day.slideCount}</strong> slides
+                </output>
+                <button
+                  type="button"
+                  className="stepper-button"
+                  aria-label={`Add a slide to Day ${index + 1}`}
+                  disabled={day.slideCount >= SLIDE_COUNT.max}
+                  onClick={() => updateDay(index, { slideCount: Math.min(SLIDE_COUNT.max, day.slideCount + 1) })}
+                >
+                  +
+                </button>
+              </div>
             </div>
           </section>
         ))}
@@ -233,6 +266,7 @@ export function OutlineEditor({
                   key: crypto.randomUUID(),
                   text,
                 })),
+                slideCount: startSlides,
               },
             ])
           }
@@ -248,7 +282,7 @@ export function OutlineEditor({
       {busy?.startsWith("Writing your slides") ? (
         <GenerationProgress
           label={"Writing your slides (" + dayCount + (dayCount === 1 ? " day" : " days") + ")…"}
-          estimateSeconds={25 * dayCount}
+          estimateSeconds={Math.max(20, Math.round(totalSlides * 2.5))}
           overtimeLabel="Almost done—wrapping up your slides…"
         />
       ) : null}
@@ -269,6 +303,7 @@ export function OutlineEditor({
         >
           Save outline
         </button>
+        <span className="slide-total">{totalSlides} slides total</span>
         <button
           className="button"
           type="button"
@@ -294,19 +329,10 @@ function move<T>(items: T[], index: number, direction: -1 | 1): T[] {
   return next;
 }
 
-type PreviewSlide = { heading: string; body: string };
-
-function splitPoint(text: string): PreviewSlide {
-  const match = text.match(/^([\s\S]+?[.!?])\s+([\s\S]+)$/);
-  if (!match) return { heading: text, body: "" };
-  return { heading: match[1].trim(), body: match[2].trim() };
-}
-
-function previewSlides(day: Day): PreviewSlide[] {
-  const points = day.points.map((point) => point.text.trim()).filter(Boolean);
-  return [
-    { heading: day.title.trim() || "Title slide", body: "Opening title & lesson hook" },
-    ...points.slice(0, 3).map(splitPoint),
-    { heading: "Check for understanding", body: "Quick class wrap-up and exit check" },
-  ];
+/** The day's outline points as a short list of topics (first sentence of each point). */
+function topics(day: Day): string[] {
+  return day.points
+    .map((point) => point.text.trim())
+    .filter(Boolean)
+    .map((text) => text.match(/^[\s\S]+?[.!?](?=\s|$)/)?.[0].trim() ?? text);
 }

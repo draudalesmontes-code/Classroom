@@ -23,7 +23,7 @@ import {
 import { UserError } from "./errors";
 import type { OutlineInput } from "./forms";
 import { normalizeOutline } from "./forms";
-import { requestedSlides } from "./lesson-context";
+import { clampSlideCount, deckSlideTarget, requestedSlides } from "./lesson-context";
 import { LIMITS } from "./limits";
 import { citationLabel, composeSpeakerNotes } from "./notes";
 
@@ -79,6 +79,7 @@ export async function writeDay(
   planId: string,
   dayIndex: number,
   retry: boolean,
+  slideCount?: number,
 ): Promise<{ pending: boolean }> {
   const plan = await getPlan(teacherId, planId);
   if (!plan) throw new UserError("That plan was not found.");
@@ -109,9 +110,10 @@ export async function writeDay(
       objectives: day.objectives,
       points: day.points.map((point) => point.text),
       otherDayTitles: outline.filter((item) => item.dayIndex !== dayIndex).map((item) => item.title),
+      slideCount: clampSlideCount(slideCount),
       chunks,
     });
-    const slides = citedSlides(deck, chunks.filter(c => !isPrompt(c)), provider.mode === "codex-local" ? 5 : requestedSlides(lessonContext));
+    const slides = citedSlides(deck, chunks.filter(c => !isPrompt(c)), Math.min(provider.mode === "codex-local" ? 3 : LIMITS.minSlides, deckSlideTarget({ slideCount: clampSlideCount(slideCount), lessonContext }) ?? LIMITS.minSlides));
     const inserted = await insertDeck(teacherId, planId, dayIndex, deck.title || day.title, slides);
     if (!inserted) {
       const existing = await getDeck(teacherId, planId, dayIndex);

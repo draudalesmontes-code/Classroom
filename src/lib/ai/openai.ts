@@ -4,7 +4,7 @@ import OpenAI from "openai";
 import { zodTextFormat } from "openai/helpers/zod";
 import type { ZodType } from "zod";
 import { UserError, openAiRequestError } from "../errors";
-import { lessonContextToPrompt, requestedSlides } from "../lesson-context";
+import { deckSlideTarget, lessonContextToPrompt, requestedSlides } from "../lesson-context";
 import { repairDeck, repairOutline } from "./repair";
 import { deckSchema, outlineSchema, type DeckJson, type OutlineJson } from "./schemas";
 import { configuredModel, estimateCost, reasoningEffort } from "./pricing";
@@ -60,10 +60,10 @@ export class OpenAILessonProvider extends StructuredEditor implements LessonProv
       deckSchema,
       deckSystem(input),
       deckUser(input),
-      Math.max(12000, (requestedSlides(input.lessonContext) ?? 0) * 1000),
+      Math.max(12000, (deckSlideTarget(input) ?? 0) * 1000),
     );
     if (input.chunks.every(isPrompt)) return parsed;
-    return repairDeck(deckFromJson(parsed, input.chunks), input.chunks, requestedSlides(input.lessonContext));
+    return repairDeck(deckFromJson(parsed, input.chunks), input.chunks, deckSlideTarget(input));
   }
 
   async findImages(input: ImageRequest) {
@@ -189,7 +189,7 @@ function outlineSystem(input: OutlineRequest): string {
 function deckSystem(input: DeckRequest): string {
   return [
     "You write one day's slide deck for a teacher.",
-    `Produce ${requestedSlides(input.lessonContext) ?? 10} slides.`,
+    `Produce ${deckSlideTarget(input) ?? 10} slides.`,
     "Each slide has a title, 2 to 4 short bullets, and speaker notes of two or three sentences that tell the teacher what to say.",
     "Adapt the lesson to the requested language, level, goals and text density. Do not include URLs in speaker notes.",
     input.chunks.every(isPrompt) ? "Use empty citations." : 'Every bullet and the slide title needs a citation. target is "title" or "bullet". targetIndex is 0 for the title and the bullet index for a bullet. chunkId is an excerpt id like c3. claim repeats the statement you are supporting.',

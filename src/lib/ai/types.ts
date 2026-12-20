@@ -71,6 +71,8 @@ export type DeckRequest = {
   points: string[];
   otherDayTitles: string[];
   lessonContext?: LessonContext | null;
+  /** Teacher-chosen number of slides for this day (4..30). Falls back to the class-length estimate. */
+  slideCount?: number;
   chunks: SourceChunkInput[];
 };
 

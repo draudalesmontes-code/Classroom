@@ -1,6 +1,6 @@
 import { isPrompt } from "./types";
 import { MockEditor } from "./mock-editor";
-import { requestedSlides } from "../lesson-context";
+import { deckSlideTarget, requestedSlides } from "../lesson-context";
 import { repairDeck, repairOutline, bestChunk } from "./repair";
 import { claimPool, shortTitle } from "./text";
 import type { DeckDraft, DeckRequest, LessonProvider, OutlineDraft, OutlineRequest, SlideDraft } from "./types";
@@ -45,7 +45,7 @@ export class SampleLessonProvider extends MockEditor implements LessonProvider {
     const chunks = input.chunks.map((chunk) => ({ id: chunk.id, text: chunk.text }));
     if (input.chunks.every(isPrompt)) {
       const prompts = [input.objectives, ...input.points, "What questions remain?", "Summarize your learning."].filter(Boolean);
-      return { title: input.dayTitle, slides: Array.from({length: requestedSlides(input.lessonContext) ?? 8}, (_, i) => ({
+      return { title: input.dayTitle, slides: Array.from({length: deckSlideTarget(input) ?? 8}, (_, i) => ({
         title: i ? prompts[(i - 1) % prompts.length] : input.dayTitle,
         bullets: [input.dayTitle, prompts[i % prompts.length]],
         notes: input.objectives, citations: [],
@@ -59,7 +59,7 @@ export class SampleLessonProvider extends MockEditor implements LessonProvider {
         return match.score > 0 ? { text: point, chunkId: match.chunk.id } : null;
       })
       .filter((point): point is { text: string; chunkId: string } => point !== null);
-    const count = requestedSlides(input.lessonContext);
+    const count = deckSlideTarget(input);
     const density = input.lessonContext?.textDensity;
     const size = density === "light" ? 1 : density === "detailed" ? 3 : 2;
     const groups: { text: string; chunkId: string }[][] = [];

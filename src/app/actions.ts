@@ -217,12 +217,12 @@ export async function approveOutlineAction(planId: string, input: OutlineInput):
   }
 }
 
-export async function generateDay(planId: string, day: number, retry = false): Promise<ActionResult<{ pending: boolean }>> {
+export async function generateDay(planId: string, day: number, retry = false, slideCount?: number): Promise<ActionResult<{ pending: boolean }>> {
   const session = await teacherContext();
   if (!session.ok) return { ok: false, error: sessionMessage() };
   if (!isUuid(planId)) return { ok: false, error: "That plan was not found." };
   try {
-    const result = await writeDay(session.teacher.id, planId, day, retry);
+    const result = await writeDay(session.teacher.id, planId, day, retry, slideCount);
     if (!result.pending) {
       revalidatePath(`/plans/${planId}`);
       revalidatePath(`/plans/${planId}/days/${day}`);

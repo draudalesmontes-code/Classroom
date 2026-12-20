@@ -1,8 +1,9 @@
 import { LIMITS } from "./limits";
+import { clampSlideCount } from "./lesson-context";
 
 export type OutlineInput = {
   title: string;
-  days: { title: string; objectives: string; points: string[] }[];
+  days: { title: string; objectives: string; points: string[]; slideCount?: number }[];
 };
 
 export type SlideCitationInput = {
@@ -33,6 +34,7 @@ export function normalizeOutline(
       title: cleanLine(day.title, LIMITS.maxTitle),
       objectives: cleanBlock(day.objectives, LIMITS.maxObjective),
       points,
+      slideCount: clampSlideCount(day.slideCount),
       index,
     };
   });
@@ -44,7 +46,7 @@ export function normalizeOutline(
     ok: true,
     value: {
       title,
-      days: days.map(({ title: dayTitle, objectives, points }) => ({ title: dayTitle, objectives, points })),
+      days: days.map(({ title: dayTitle, objectives, points, slideCount }) => ({ title: dayTitle, objectives, points, ...(slideCount ? { slideCount } : {}) })),
     },
   };
 }

@@ -6,6 +6,20 @@ export function estimatedSlides(minutes: number): number {
   return Math.max(3, Math.round(minutes / 3.75));
 }
 
+export const SLIDE_COUNT = { min: 4, max: 30 } as const;
+
+/** Clamp a teacher-chosen slide count to 4..30. Returns undefined when it isn't a usable number. */
+export function clampSlideCount(value: unknown): number | undefined {
+  const n = typeof value === "string" && value.trim() ? Number(value) : value;
+  if (typeof n !== "number" || !Number.isFinite(n)) return undefined;
+  return Math.max(SLIDE_COUNT.min, Math.min(SLIDE_COUNT.max, Math.round(n)));
+}
+
+/** Slides to write for one day: the teacher's count when set, otherwise the class-length estimate. */
+export function deckSlideTarget(input: { slideCount?: number | null; lessonContext?: LessonContext | null }): number | undefined {
+  return clampSlideCount(input.slideCount) ?? requestedSlides(input.lessonContext);
+}
+
 export function requestedSlides(context?: LessonContext | null) {
   const minutes = context?.classMinutes;
   return minutes == null ? undefined : estimatedSlides(Math.max(15, Math.min(90, minutes)));

@@ -69,6 +69,7 @@ export async function writeSample(input: OutlineInput, context: DemoContext, chu
           dayIndex: index + 1,
           dayCount: days.length,
           lessonContext,
+          slideCount: day.slideCount,
           chunks,
           otherDayTitles: days.filter((other) => other !== day).map((other) => other.title),
         });

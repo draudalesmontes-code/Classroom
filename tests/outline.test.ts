@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { SampleLessonProvider } from "../src/lib/ai/sample";
 import { normalizeOutline } from "../src/lib/forms";
-import { emptyLessonContext } from "../src/lib/lesson-context";
+import { clampSlideCount, deckSlideTarget, emptyLessonContext } from "../src/lib/lesson-context";
 import { chunkPlainText } from "../src/lib/sources/chunk";
 import { SAMPLE_LESSON_TEXT, SAMPLE_LESSON_TITLE } from "../src/lib/sources/sample-lesson";
 
@@ -64,5 +64,33 @@ test("sample decks follow class length with citations even beyond the default sl
         assert.ok(chunks.some((chunk) => chunk.id === ref?.chunkId && chunk.text.includes(bullet)));
       });
     }
+  }
+});
+
+test("outline slide counts are clamped to 4..30 and optional", () => {
+  const day = { title: "Rain", objectives: "", points: ["Rain falls."] };
+  const plain = normalizeOutline({ title: "W", days: [day] });
+  assert.ok(plain.ok && plain.value.days[0].slideCount === undefined);
+  const counts = [1, 9, 99].map((slideCount) => {
+    const r = normalizeOutline({ title: "W", days: [{ ...day, slideCount }] });
+    return r.ok ? r.value.days[0].slideCount : null;
+  });
+  assert.deepEqual(counts, [4, 9, 30]);
+  assert.equal(clampSlideCount(Number.NaN), undefined);
+  assert.equal(deckSlideTarget({ slideCount: 7, lessonContext: { ...emptyLessonContext(), classMinutes: 45 } }), 7);
+  assert.equal(deckSlideTarget({ lessonContext: { ...emptyLessonContext(), classMinutes: 45 } }), 12);
+});
+
+test("sample provider writes the teacher's chosen slide count", async () => {
+  const provider = new SampleLessonProvider();
+  const chunks = chunkPlainText(SAMPLE_LESSON_TEXT).map((chunk, index) => ({
+    ...chunk, id: "c" + index, sourceTitle: SAMPLE_LESSON_TITLE, sourceKind: "text" as const, url: null, filename: "lesson.txt", pageNumber: null,
+  }));
+  for (const slideCount of [5, 15]) {
+    const deck = await provider.generateDeck({
+      planTitle: "Water", dayIndex: 1, dayCount: 1, dayTitle: "Rain", objectives: "Explain rain.", points: ["Water evaporates."],
+      otherDayTitles: [], lessonContext: { ...emptyLessonContext(), classMinutes: 45 }, slideCount, chunks,
+    });
+    assert.equal(deck.slides.length, slideCount);
   }
 });

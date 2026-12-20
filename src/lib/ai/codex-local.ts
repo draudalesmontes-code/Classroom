@@ -9,6 +9,7 @@ import { layouts } from "../editor/themes";
 import { MockEditor } from "./mock-editor";
 import { StructuredEditor } from "./structured-editor";
 import { deckSchema, outlineSchema } from "./schemas";
+import { deckSlideTarget } from "../lesson-context";
 import { isPrompt, type DeckRequest, type ImageRequest, type LessonProvider, type OutlineRequest } from "./types";
 
 export function localEnabled() {
@@ -125,14 +126,16 @@ export class CodexLessonProvider extends StructuredEditor implements LessonProvi
 
   async generateDeck(input: DeckRequest) {
     const ids = new Set(input.chunks.filter(c => !isPrompt(c)).map(c => c.id));
+    const target = deckSlideTarget(input) ?? 6;
     const draft = await this.complete("generateDeck", "deck",
-      z.object({ title: line.max(140), slides: z.array(slide).min(5).max(7) }),
-      "Teach this day of the approved plan. Open with a title-cover hook, model a concrete example, guide practice and end with a check for understanding. Vary layouts for meaning. Use 2–4 short classroom bullets per slide and concise speaker notes. No inline citation numbers. " +
+      z.object({ title: line.max(140), slides: z.array(slide).min(Math.max(3, target - 2)).max(target + 3) }),
+      "Write exactly " + target + " slides. Teach this day of the approved plan. Open with a title-cover hook, model a concrete example, guide practice and end with a check for understanding. Vary layouts for meaning. Use 2–4 short classroom bullets per slide and concise speaker notes. No inline citation numbers. " +
       (ids.size ? "Ground every title and bullet in supplied chunks. Cite each with exact chunkId, claim and zero-based targetIndex (0 for title)." : "Teacher prompt is context only. Return citations: [] throughout."),
       JSON.stringify(input));
     for (const s of draft.slides) {
       s.citations = s.citations.filter(c => ids.has(c.chunkId) && Number.isInteger(c.targetIndex) && c.targetIndex >= 0 && c.targetIndex < (c.target === "title" ? 1 : s.bullets.length));
     }
+    draft.slides = draft.slides.slice(0, target);
     return draft;
   }
 }

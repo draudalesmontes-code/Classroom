@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { DeckEditor } from "@/app/plans/[planId]/days/[day]/deck-editor";
+import { requestedSlides } from "@/lib/lesson-context";
 import { OutlineEditor } from "@/app/plans/[planId]/outline-editor";
 import { HomeScreen } from "@/components/home-screen";
 import { MONTHLY_IMAGES } from "@/lib/editor/images";
@@ -80,6 +81,7 @@ export function DemoFlow() {
         sample={false}
         model=""
         sources={sample.sources}
+        defaultSlides={requestedSlides(sample.context) ?? 12}
         onDemoSave={async (outline, approve) => {
           const context = { ...sample.context, dayCount: outline.days.length };
           setSample({ ...sample, outline, context });

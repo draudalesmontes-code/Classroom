@@ -9,7 +9,8 @@ import { GenerationStages } from "@/components/generation-stages";
 import { SampleBanner } from "@/components/sample-banner";
 import { SignedOut } from "@/components/signed-out";
 import { aiStatus } from "@/lib/ai";
-import { getPlan, listDecks, listJobs, listOutline, listSources, markReadyIfComplete } from "@/lib/data";
+import { requestedSlides } from "@/lib/lesson-context";
+import { loadLessonContext, getPlan, listDecks, listJobs, listOutline, listSources, markReadyIfComplete } from "@/lib/data";
 import { describeStages } from "@/lib/home";
 import { isUuid } from "@/lib/ids";
 import { httpsHref } from "@/lib/notes";
@@ -64,6 +65,7 @@ export default async function PlanPage({ params }: { params: Promise<{ planId: s
         }))}
         sample={ai.mode === "sample"}
         model={ai.model}
+        defaultSlides={requestedSlides(await loadLessonContext(session.teacher.id, planId)) ?? 12}
       />
     );
   }
