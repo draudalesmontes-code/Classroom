@@ -92,33 +92,45 @@ export function BuildBox({
             value={teaching}
             onChange={(event) => setTeaching(event.target.value)}
           />
-          {(
-            <>
-              <button
-                className="clip-button"
-                type="button"
-                aria-label="Attach a PDF or text file"
-                onClick={() => filesRef.current?.click()}
-              >
-                <Icon name="clip" size={23} />
-              </button>
-              <input
-                ref={filesRef}
-                className="visually-hidden"
-                type="file"
-                name="files"
-                accept=".pdf,.txt,application/pdf,text/plain"
-                multiple
-                onChange={(event) => setFileNames(Array.from(event.target.files ?? []).map((file) => file.name))}
-              />
-            </>
-          )}
         </div>
-        <p className="attach-note">
-          <Icon name="clip" size={15} />
-          Type a topic, paste up to 3 links, or attach up to 2 PDF or text files
-        </p>
-        {fileNames.length > 0 ? <p className="fine">Attached: {fileNames.join(", ")}</p> : null}
+        <section className="attach-docs" aria-labelledby="attach-docs-title">
+          <h3 id="attach-docs-title" className="attach-docs-title">Attach documents for context</h3>
+          <div className="attach-docs-row">
+            <button className="attach-docs-button" type="button" onClick={() => filesRef.current?.click()}>
+              <Icon name="clip" size={18} />
+              Attach PDF or text files
+            </button>
+            {fileNames.length > 0 ? (
+              <button
+                className="attach-docs-clear"
+                type="button"
+                onClick={() => {
+                  if (filesRef.current) filesRef.current.value = "";
+                  setFileNames([]);
+                }}
+              >
+                Clear
+              </button>
+            ) : null}
+          </div>
+          <input
+            ref={filesRef}
+            className="visually-hidden"
+            type="file"
+            name="files"
+            accept=".pdf,.txt,application/pdf,text/plain"
+            multiple
+            onChange={(event) => setFileNames(Array.from(event.target.files ?? []).map((file) => file.name))}
+          />
+          <p className="attach-docs-help">Optional · up to 2 PDF or .txt files, or paste https:// links in your topic</p>
+          {fileNames.length > 0 ? (
+            <ul className="attach-docs-list">
+              {fileNames.map((fileName) => (
+                <li key={fileName}>{fileName}</li>
+              ))}
+            </ul>
+          ) : null}
+        </section>
         {mode === "week" ? (
           <fieldset>
             <legend>How many days?</legend>

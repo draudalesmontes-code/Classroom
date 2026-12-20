@@ -32,7 +32,7 @@ export const lessonContextSchema = z.object({
   sourceFiles: z.array(z.object({ name: z.string().max(180), storagePath: z.string().max(500).nullable() })).max(2),
   priorKnowledge: z.string().max(800).nullable(),
   keyVocabulary: z.string().max(800).nullable(),
-  curriculum: z.string().max(200).nullable(),
+  curriculum: z.string().max(2000).nullable(),
   sourcePolicy: z.enum(["sources-only", "general-knowledge"]).nullable(),
 });
 
@@ -117,7 +117,7 @@ export function lessonContextFromForm(
     sourceFiles: [],
     priorKnowledge: textOrNull(read("priorKnowledge"), 800),
     keyVocabulary: textOrNull(read("keyVocabulary"), 800),
-    curriculum: textOrNull(read("curriculum"), 200),
+    curriculum: textOrNull(read("curriculum"), 2000),
     sourcePolicy: policy === "sources-only" || policy === "general-knowledge" ? policy : null,
   };
   if (density && candidate.textDensity === null) return { ok: false, error: "Choose a text density from the list." };

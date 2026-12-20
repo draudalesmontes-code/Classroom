@@ -138,15 +138,11 @@ export function LessonFields({
     <>
       <div className="span-all">
         <label htmlFor={id("prior")}>Prior knowledge</label>
-        <input id={id("prior")} name={name("priorKnowledge")} type="text" maxLength={800} />
-      </div>
-      <div className="span-all">
-        <label htmlFor={id("vocab")}>Key vocabulary</label>
-        <input id={id("vocab")} name={name("keyVocabulary")} type="text" maxLength={800} />
+        <textarea id={id("prior")} name={name("priorKnowledge")} rows={3} maxLength={800} className="lesson-textarea" />
       </div>
       <div className="span-all">
         <label htmlFor={id("standard")}>Curriculum or standard</label>
-        <input id={id("standard")} name={name("curriculum")} type="text" maxLength={200} />
+        <textarea id={id("standard")} name={name("curriculum")} rows={3} maxLength={2000} className="lesson-textarea" />
       </div>
     </>
   );
