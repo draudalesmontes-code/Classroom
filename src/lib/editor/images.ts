@@ -1,4 +1,4 @@
-import type { EditorSlide, ImagePick } from "./types";
+import type { DocumentImage, EditorSlide, ImagePick } from "./types";
 
 export function suggestImageDescription(slide: EditorSlide) {
   const phrases = slide.elements
@@ -34,6 +34,8 @@ export function imageAction(slide: EditorSlide) {
 
 export function imageSourceLine(pick: Pick<ImagePick, "sourceKind" | "creator" | "license">) {
   if (pick.sourceKind === "ai") return "AI-generated illustration";
+  if (pick.sourceKind === "upload") return pick.creator?.trim() || "Uploaded by teacher";
+  if (pick.sourceKind === "document") return pick.creator?.trim() || "From lesson document";
   return [
     pick.creator?.trim(),
     pick.license?.trim(),
@@ -44,7 +46,13 @@ export function imageSourceLine(pick: Pick<ImagePick, "sourceKind" | "creator" |
 }
 
 export function orderPicks(picks: ImagePick[]) {
-  const priority = { openverse: 0, wikimedia: 1, ai: 2 };
+  const priority: Record<ImagePick["sourceKind"], number> = {
+    openverse: 0,
+    wikimedia: 1,
+    ai: 2,
+    document: 3,
+    upload: 4,
+  };
   const sorted = [...picks].sort((a, b) => priority[a.sourceKind] - priority[b.sourceKind]);
   return sorted.filter((p, i) => sorted.findIndex((q) => q.url === p.url) === i).slice(0, 4);
 }
@@ -65,6 +73,56 @@ export function illustration(description: string, url: string): ImagePick {
     landingUrl: null,
     license: null,
     sourceLine: "AI-generated illustration",
+  };
+}
+
+export const DEFAULT_UPLOAD_SOURCE = "Uploaded by teacher";
+
+export function cleanFilenameAlt(filename: string): string {
+  const base = filename
+    .split(/[/\\]/)
+    .pop()
+    ?.replace(/\.[^.]+$/, "")
+    .replace(/[_-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return (base || "Uploaded image").slice(0, 200);
+}
+
+export function defaultDocumentSourceLine(filename: string, pageNumber: number | null): string {
+  const clean = filename.split(/[/\\]/).pop()?.trim() || "lesson document";
+  return pageNumber ? `From ${clean}, page ${pageNumber}` : `From ${clean}`;
+}
+
+export function uploadedImage(url: string, alt: string, sourceLine: string): ImagePick {
+  const cleanAlt = alt.trim().slice(0, 300) || "Uploaded image";
+  const cleanSource = sourceLine.trim().slice(0, 300) || DEFAULT_UPLOAD_SOURCE;
+  return {
+    url,
+    description: cleanAlt,
+    alt: cleanAlt,
+    sourceKind: "upload",
+    creator: null,
+    landingUrl: null,
+    license: null,
+    sourceLine: cleanSource,
+  };
+}
+
+export function documentImagePick(doc: DocumentImage, sourceLine?: string, alt?: string): ImagePick {
+  const cleanAlt = (alt ?? doc.alt).trim().slice(0, 300) || doc.alt || "Image from lesson document";
+  const cleanSource =
+    (sourceLine ?? doc.sourceLine).trim().slice(0, 300) ||
+    defaultDocumentSourceLine(doc.filename, doc.pageNumber);
+  return {
+    url: doc.url,
+    description: cleanAlt,
+    alt: cleanAlt,
+    sourceKind: "document",
+    creator: doc.filename,
+    landingUrl: null,
+    license: null,
+    sourceLine: cleanSource,
   };
 }
 

@@ -68,9 +68,8 @@ export class OpenAILessonProvider extends StructuredEditor implements LessonProv
 
   async findImages(input: ImageRequest) {
     const picks = await searchImages(input.description);
-    const missing = Math.min(input.remaining, 3 - picks.length);
-    for (let i = 0; i < missing; i++) {
-      picks.push(await this.generateIllustration({ ...input, remaining: input.remaining - i }));
+    if (!picks.length && input.remaining > 0) {
+      picks.push(await this.generateIllustration({ ...input, remaining: input.remaining }));
     }
     return picks;
   }

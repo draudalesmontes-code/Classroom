@@ -6,14 +6,14 @@ import type { SourceChunkInput } from "@/lib/ai/types";
 import { CodexLessonProvider } from "@/lib/ai/codex-local";
 import { SampleLessonProvider } from "@/lib/ai/sample";
 import { gatherDemoSources } from "@/lib/demo-sources";
-import { textElements, type EditorDeck } from "@/lib/editor/types";
+import { textElements, type DocumentImage, type EditorDeck } from "@/lib/editor/types";
 import { UserError } from "@/lib/errors";
 import { normalizeOutline, type OutlineInput } from "@/lib/forms";
 import { lessonContextFromForm, readLessonContext, type LessonContext } from "@/lib/lesson-context";
 
 type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 export type DemoContext = LessonContext & { prompt?: string };
-export type DemoPlan = { context: DemoContext; outline: OutlineInput; sources: string[]; chunks: SourceChunkInput[] };
+export type DemoPlan = { context: DemoContext; outline: OutlineInput; sources: string[]; chunks: SourceChunkInput[]; documentImages: DocumentImage[] };
 
 function requireDemo() {
   if (process.env.NODE_ENV === "production" && process.env.HOMEROOM_DEMO !== "1") notFound();
@@ -37,14 +37,14 @@ export async function buildSample(form: FormData): Promise<Result<DemoPlan>> {
     const dayCount = Number(form.get("days") ?? 3);
     const parsed = lessonContextFromForm(form, { prefix: "more", dayCount });
     if (!parsed.ok || !parsed.value) throw new UserError("Choose between one and five days.");
-    const { prompt, chunks, titles } = await gatherDemoSources(form);
+    const { prompt, chunks, titles, documentImages } = await gatherDemoSources(form);
     const context: DemoContext = { ...parsed.value, topic: prompt.slice(0, 140), prompt };
     const draft = await planner().generateOutline({ dayCount, titleHint: prompt, chunks, lessonContext: context });
     const outline = {
       title: draft.title,
       days: draft.days.map((day) => ({ title: day.title, objectives: day.objectives, points: day.points.map((point) => point.text) })),
     };
-    return { ok: true, value: { context, outline, sources: titles.length ? titles : ["Teacher prompt"], chunks } };
+    return { ok: true, value: { context, outline, sources: titles.length ? titles : ["Teacher prompt"], chunks, documentImages } };
   } catch (error) {
     return failure(error);
   }

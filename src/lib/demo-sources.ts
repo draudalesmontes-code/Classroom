@@ -1,15 +1,24 @@
 import type { SourceChunkInput } from "./ai/types";
+import type { DocumentImage } from "./editor/types";
 import { UserError } from "./errors";
 import { parseTeachingField } from "./home";
 import { LIMITS } from "./limits";
 import { limitChunks } from "./sources/chunk";
 import { gatherFile, gatherUrl, type Gathered } from "./sources/gather";
+import { extractPdfImages } from "./sources/pdf-images";
 
 /** Reads attached PDF/.txt files and pasted https links without Supabase. */
-export async function gatherDemoSources(form: FormData): Promise<{ prompt: string; chunks: SourceChunkInput[]; titles: string[] }> {
+export async function gatherDemoSources(
+  form: FormData,
+): Promise<{ prompt: string; chunks: SourceChunkInput[]; titles: string[]; documentImages: DocumentImage[] }> {
   const teaching = String(form.get("teaching") ?? "").trim().slice(0, 4000);
   const { title, urls } = parseTeachingField(teaching);
-  const files = form.getAll("files").filter((item): item is File => typeof item === "object" && item !== null && "arrayBuffer" in item && (item as File).size > 0);
+  const files = form
+    .getAll("files")
+    .filter(
+      (item): item is File =>
+        typeof item === "object" && item !== null && "arrayBuffer" in item && (item as File).size > 0,
+    );
   if (urls.length > LIMITS.maxUrls) throw new UserError("Paste up to 3 links.");
   if (files.length > LIMITS.maxFiles) throw new UserError("Attach up to 2 files.");
   const gathered: Gathered[] = [];
@@ -32,5 +41,18 @@ export async function gatherDemoSources(form: FormData): Promise<{ prompt: strin
       url: source.url,
     };
   });
-  return { prompt, chunks, titles: gathered.map((source) => source.title) };
+
+  const documentImages: DocumentImage[] = [];
+  for (const source of gathered) {
+    if (source.kind === "pdf" && source.bytes && source.filename) {
+      try {
+        const imgs = await extractPdfImages(source.bytes, source.filename);
+        documentImages.push(...imgs);
+      } catch {
+        // Never block lesson planning if a PDF has unsupported image streams.
+      }
+    }
+  }
+
+  return { prompt, chunks, titles: gathered.map((source) => source.title), documentImages };
 }

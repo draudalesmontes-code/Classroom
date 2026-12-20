@@ -25,11 +25,21 @@ export type ImagePick = {
   url: string;
   alt: string;
   description: string;
-  sourceKind: "openverse" | "wikimedia" | "ai";
+  sourceKind: "openverse" | "wikimedia" | "ai" | "upload" | "document";
   sourceLine: string;
   license: string | null;
   creator: string | null;
   landingUrl: string | null;
+};
+export type DocumentImage = {
+  id: string;
+  url: string;
+  filename: string;
+  pageNumber: number | null;
+  width: number;
+  height: number;
+  sourceLine: string;
+  alt: string;
 };
 // Positions are zero-based, matching slides.position.
 export type EditorSlide = {

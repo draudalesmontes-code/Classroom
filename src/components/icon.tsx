@@ -138,6 +138,19 @@ export function Icon({
           <path d="M8 9h8M8 12h5" />
         </svg>
       );
+    case "upload":
+      return (
+        <svg {...props}>
+          <path d="M12 15V4m-4 4 4-4 4 4M4 16v4h16v-4" />
+        </svg>
+      );
+    case "document":
+      return (
+        <svg {...props}>
+          <path d="M6 3h8l4 4v14H6z" />
+          <path d="M14 3v4h4M9 12h6M9 16h4" />
+        </svg>
+      );
     case "x":
       return (
         <svg {...props}>

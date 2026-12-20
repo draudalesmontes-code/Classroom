@@ -1,7 +1,7 @@
 "use server";
 
 import { teacherContext, sessionMessage } from "@/lib/teacher";
-import { loadEditorDeck, loadLessonContext, saveEditorDeck, logUsage, monthlyImageAllowance } from "@/lib/data";
+import { loadEditorDeck, loadLessonContext, loadPlanDocumentImages, saveEditorDeck, logUsage, monthlyImageAllowance } from "@/lib/data";
 import { UserError } from "@/lib/errors";
 import { CodexLessonProvider } from "@/lib/ai/codex-local";
 import { aiStatus, getLessonProvider } from "@/lib/ai";
@@ -9,7 +9,11 @@ import { MockEditor } from "@/lib/ai/mock-editor";
 import { editorRequest } from "@/lib/ai/editor-request";
 import { assertBudget } from "@/lib/generate";
 import { emptyLessonContext } from "@/lib/lesson-context";
-import type { EditorDeck, Selection } from "@/lib/editor/types";
+import type { DocumentImage, EditorDeck, Selection } from "@/lib/editor/types";
+import { LIMITS } from "@/lib/limits";
+import { safeFilename } from "@/lib/sources/gather";
+import { looksLikePdf } from "@/lib/sources/pdf";
+import { extractPdfImages } from "@/lib/sources/pdf-images";
 import { MONTHLY_IMAGES } from "@/lib/editor/images";
 
 export type Route = { planId: string; day: number };
@@ -107,6 +111,57 @@ export async function ask(
         error instanceof UserError
           ? error.message
           : "That didn’t work. Please try again. Your slides are unchanged.",
+    };
+  }
+}
+
+export async function loadDocumentImages(planId: string): Promise<{ images: DocumentImage[]; error?: string }> {
+  try {
+    const uid = await owner();
+    const images = await loadPlanDocumentImages(uid, planId);
+    return { images };
+  } catch (error) {
+    return {
+      images: [],
+      error: error instanceof UserError ? error.message : "Could not load images from your attached documents.",
+    };
+  }
+}
+
+export async function extractDocumentImagesFromFile(
+  formData: FormData,
+  isDemo = false,
+): Promise<{ images: DocumentImage[]; error?: string }> {
+  try {
+    if (isDemo && process.env.NODE_ENV === "production" && process.env.HOMEROOM_DEMO !== "1") {
+      throw new UserError("Demo unavailable.");
+    }
+    if (!isDemo) await owner();
+    const file = formData.get("file");
+    if (!file || typeof file !== "object" || !("arrayBuffer" in file)) {
+      throw new UserError("Choose a PDF file to extract images from.");
+    }
+    const pdfFile = file as File;
+    if (pdfFile.size <= 0) throw new UserError("That PDF file is empty.");
+    if (pdfFile.size > LIMITS.maxFileBytes) {
+      throw new UserError(`${safeFilename(pdfFile.name)} is larger than 8 MB.`);
+    }
+    const filename = safeFilename(pdfFile.name);
+    const bytes = new Uint8Array(await pdfFile.arrayBuffer());
+    const isPdf = looksLikePdf(bytes) || filename.toLowerCase().endsWith(".pdf") || pdfFile.type === "application/pdf";
+    if (!isPdf) throw new UserError("Choose a PDF file to pull images from.");
+    const images = await extractPdfImages(bytes, filename);
+    if (!images.length) {
+      return {
+        images: [],
+        error: `No embedded images were found in ${filename}. You can upload a screenshot or image file in the Upload tab.`,
+      };
+    }
+    return { images };
+  } catch (error) {
+    return {
+      images: [],
+      error: error instanceof UserError ? error.message : "Could not read images from that PDF.",
     };
   }
 }

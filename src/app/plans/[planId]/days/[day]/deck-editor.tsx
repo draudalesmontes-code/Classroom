@@ -12,11 +12,11 @@ import { deckSources } from "@/lib/editor/citations";
 import { recapProposal } from "@/lib/editor/sample-deck";
 import { imageAction, withImage } from "@/lib/editor/images";
 import { animationTargets, resolveTargets } from "@/lib/editor/targets";
-import { textElements, type EditorDeck, type EditorSlide, type Selection } from "@/lib/editor/types";
+import { textElements, type DocumentImage, type EditorDeck, type EditorSlide, type Selection } from "@/lib/editor/types";
 import { parseAnimationRequest, type AnimationStep } from "@/lib/editor/animations";
 import { httpsHref } from "@/lib/notes";
 import { LocalStore, SupabaseStore, type EditorStore } from "./store";
-import type { Route } from "./editor-actions";
+import { loadDocumentImages, type Route } from "./editor-actions";
 import { Panel, type Mode } from "./panel";
 import "./editor.css";
 
@@ -30,9 +30,10 @@ type Props = {
   seeded?: boolean;
   state?: string;
   context: string;
+  documentImages?: DocumentImage[];
 };
 
-export function DeckEditor({ initial, route, demo, left, start = 0, seeded = false, state, context }: Props) {
+export function DeckEditor({ initial, route, demo, left, start = 0, seeded = false, state, context, documentImages: initialDocImages }: Props) {
   const [store] = useState<EditorStore>(() =>
     route ? new SupabaseStore(initial) : (demo?.store ?? new LocalStore(initial, seeded)),
   );
@@ -79,6 +80,33 @@ export function DeckEditor({ initial, route, demo, left, start = 0, seeded = fal
   const [preview, setPreview] = useState<AnimationStep[]>();
   const [inserted, setInserted] = useState(false);
   const [status, setStatus] = useState("Saved");
+  const [docImages, setDocImages] = useState<DocumentImage[]>(initialDocImages ?? []);
+  const [docImagesLoaded, setDocImagesLoaded] = useState(!route);
+  const [docImagesLoading, setDocImagesLoading] = useState(false);
+
+  async function ensureDocumentImages() {
+    if (docImagesLoaded || docImagesLoading || !route) return;
+    setDocImagesLoading(true);
+    try {
+      const res = await loadDocumentImages(route.planId);
+      if (res.images.length) {
+        setDocImages((prev) => {
+          const seen = new Set(prev.map((img) => img.id));
+          return [...prev, ...res.images.filter((img) => !seen.has(img.id))];
+        });
+      }
+    } finally {
+      setDocImagesLoaded(true);
+      setDocImagesLoading(false);
+    }
+  }
+
+  function addDocumentImages(incoming: DocumentImage[]) {
+    setDocImages((prev) => {
+      const seen = new Set(prev.map((img) => img.id));
+      return [...prev, ...incoming.filter((img) => !seen.has(img.id))];
+    });
+  }
   const queue = useRef(Promise.resolve(true));
   const active = useRef<HTMLButtonElement>(null);
   const selected = selection.kind === "slides" ? selection.slideIds : [];
@@ -682,6 +710,10 @@ export function DeckEditor({ initial, route, demo, left, start = 0, seeded = fal
             if (pending) commit(applyProposal(h, pending), index);
             close();
           }}
+          documentImages={docImages}
+          documentImagesLoading={docImagesLoading}
+          onLoadDocumentImages={ensureDocumentImages}
+          onAddDocumentImages={addDocumentImages}
           cancelPreview={() => {
             setDraft(pending);
             setPending(undefined);

@@ -1,6 +1,7 @@
 import "server-only";
 
-import { textElements, type EditorDeck, type ImagePick, type SlideElement } from "./editor/types";
+import { textElements, type DocumentImage, type EditorDeck, type ImagePick, type SlideElement } from "./editor/types";
+import { extractPdfImages } from "./sources/pdf-images";
 import type { AnimationStep } from "./editor/animations";
 import { imageAllowance } from "./editor/images";
 
@@ -802,4 +803,29 @@ export async function loadLessonContext(userId: string, planId: string) {
   const { data, error } = await db.from("plans").select("lesson_context").eq("id", planId).single();
   if (error) throw new UserError("Couldn't load the lesson context.");
   return readLessonContext(data.lesson_context);
+}
+
+export async function loadPlanDocumentImages(userId: string, planId: string): Promise<DocumentImage[]> {
+  const db = await userClient(userId);
+  const { data, error } = await db
+    .from("sources")
+    .select("filename, storage_path, kind")
+    .eq("plan_id", planId)
+    .eq("kind", "pdf")
+    .order("position", { ascending: true });
+  if (error || !data?.length) return [];
+  const images: DocumentImage[] = [];
+  for (const row of data) {
+    if (!row.storage_path || !row.filename) continue;
+    try {
+      const { data: blob, error: dlErr } = await db.storage.from("sources").download(row.storage_path);
+      if (dlErr || !blob) continue;
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      const extracted = await extractPdfImages(bytes, row.filename);
+      images.push(...extracted);
+    } catch {
+      // Skip unreadable PDFs rather than failing the whole picker.
+    }
+  }
+  return images;
 }

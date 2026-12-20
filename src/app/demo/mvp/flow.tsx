@@ -50,6 +50,7 @@ export function DemoFlow() {
         seeded
         left={MONTHLY_IMAGES}
         context={lessonContextToPrompt(sample.context)}
+        documentImages={sample.documentImages}
         demo={{
           day,
           dayCount: decks.length,
