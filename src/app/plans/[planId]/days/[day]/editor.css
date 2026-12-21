@@ -1029,3 +1029,16 @@
   color: var(--sn-ink);
   text-decoration: underline;
 }
+
+.flag-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 12px;
+  background: #fff4e0;
+  color: #7a3e00;
+  font-weight: 700;
+  & button { margin-left: auto; }
+}

@@ -772,6 +772,15 @@ export function DeckEditor({ initial, route, demo, left, start = 0, seeded = fal
             ))}
           </aside>
           <main>
+            {!present && slide.marked && (
+              <div className="flag-banner" role="status">
+                <Icon name="flag" size={17} />
+                Flagged during presentation
+                <button type="button" className="soft" onClick={() => change({ marked: false })}>
+                  Clear flag
+                </button>
+              </div>
+            )}
             {hint && (
               <div className="hint">
                 <Icon name="stars" size={17} />

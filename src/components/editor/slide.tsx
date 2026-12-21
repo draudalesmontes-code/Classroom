@@ -369,11 +369,6 @@ export function Slide({ slide, theme, controls, play }: { theme?: DeckThemeId; s
             />
           ))}
         </div>
-        {play && slide.marked && (
-          <span className="section-flag">
-            <Icon name="flag" />
-          </span>
-        )}
         {slide.elements.filter((e) => e.kind === "title").map((e) => box(e))}
         <div className={"columns" + (hasMediaSlot ? " illustrated" : "")}>
           <div

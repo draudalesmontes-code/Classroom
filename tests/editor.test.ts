@@ -358,3 +358,13 @@ test("chat and Generate with AI cite an existing deck source for every inserted 
     }
   }
 });
+
+test("presenter marks never render on the slide; edit mode shows the flag", async () => {
+  const { readFileSync } = await import("node:fs");
+  const slideSrc = readFileSync("src/components/editor/slide.tsx", "utf8");
+  assert.ok(!/slide\.marked/.test(slideSrc), "slide canvas must not render mark overlays");
+  const editor = readFileSync("src/app/plans/[planId]/days/[day]/deck-editor.tsx", "utf8");
+  assert.match(editor, /!present && slide\.marked/);
+  assert.match(editor, /Flagged during presentation/);
+  assert.match(editor, /s\.marked && \(/);
+});
