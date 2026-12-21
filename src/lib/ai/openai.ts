@@ -7,6 +7,7 @@ import { UserError, openAiRequestError } from "../errors";
 import { deckSlideTarget, lessonContextToPrompt, requestedSlides } from "../lesson-context";
 import { repairDeck, repairOutline } from "./repair";
 import { deckSchema, outlineSchema, type DeckJson, type OutlineJson } from "./schemas";
+import { createModelRouter, type ModelRouter } from "../domain/model-router";
 import { configuredModel, estimateCost, reasoningEffort } from "./pricing";
 import type {
   DeckDraft,
@@ -31,13 +32,17 @@ let client: OpenAI | null = null;
 export class OpenAILessonProvider extends StructuredEditor implements LessonProvider {
   readonly mode = "openai" as const;
   readonly model: string;
+  private readonly router: ModelRouter;
 
   constructor(
     private readonly sink: UsageSink,
     model = configuredModel(),
+    private readonly storeIllustration?: (base64Png: string, description: string) => Promise<string>,
+    router: ModelRouter = createModelRouter(),
   ) {
     super();
     this.model = model;
+    this.router = router;
   }
 
   async generateOutline(input: OutlineRequest): Promise<OutlineDraft> {
@@ -76,12 +81,14 @@ export class OpenAILessonProvider extends StructuredEditor implements LessonProv
 
   async generateIllustration(input: ImageRequest) {
     if (!(input.remaining > 0)) throw new UserError("No AI images left this month.");
-    const model = "gpt-image-2";
+    const imageRoute = this.router.resolve("image_generation");
+    const model = imageRoute.model;
+    const quality = imageRoute.imageQuality ?? "medium";
     try {
       const result = await getClient().images.generate({
         model,
         n: 1,
-        quality: "low",
+        quality,
         prompt:
           "Draw a clear educational illustration. " +
           input.description +
@@ -101,7 +108,10 @@ export class OpenAILessonProvider extends StructuredEditor implements LessonProv
         cacheWriteTokens: 0,
         estimatedCostUsd: 0,
       });
-      return illustration(input.description, "data:image/png;base64," + data);
+      const imageUrl = this.storeIllustration
+        ? await this.storeIllustration(data, input.description)
+        : "data:image/png;base64," + data;
+      return illustration(input.description, imageUrl);
     } catch (error) {
       throw friendlyAiError(error);
     }
@@ -115,11 +125,13 @@ export class OpenAILessonProvider extends StructuredEditor implements LessonProv
     user: string,
     maxOutputTokens: number,
   ): Promise<T> {
-    const effort = reasoningEffort(this.model);
+    const routed = this.router.resolveOperation(operation);
+    const targetModel = routed.tier === "primary" ? this.model : routed.model;
+    const effort = reasoningEffort(targetModel);
     let response;
     try {
       response = await getClient().responses.parse({
-        model: this.model,
+        model: targetModel,
         store: false,
         max_output_tokens: maxOutputTokens,
         ...(effort ? { reasoning: { effort } } : {}),
@@ -137,7 +149,7 @@ export class OpenAILessonProvider extends StructuredEditor implements LessonProv
     const outputTokens = usage?.output_tokens ?? 0;
     const cachedInputTokens = usage?.input_tokens_details?.cached_tokens ?? 0;
     const cacheWriteTokens = usage?.input_tokens_details?.cache_write_tokens ?? 0;
-    const model = response.model || this.model;
+    const model = response.model || targetModel;
     await this.sink({
       operation,
       model,

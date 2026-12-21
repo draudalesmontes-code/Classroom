@@ -85,3 +85,33 @@ export async function prepareUploadedImage(file: File): Promise<{ url: string; a
     return { url: rawUrl, alt };
   }
 }
+
+/**
+ * Upload a teacher image to private homeroom_assets storage (signed-in users).
+ * Falls back to local data URL when running in offline/demo mode.
+ */
+export async function uploadTeacherImage(
+  file: File,
+  options: { deckId?: string; isDemo?: boolean } = {},
+): Promise<{ url: string; alt: string; storagePath?: string }> {
+  const local = await prepareUploadedImage(file);
+  if (options.isDemo) return local;
+
+  try {
+    const form = new FormData();
+    form.set("file", file, file.name || "upload.png");
+    if (options.deckId) form.set("deckId", options.deckId);
+    const res = await fetch("/api/assets/upload", { method: "POST", body: form });
+    if (res.ok) {
+      const json = (await res.json()) as { path: string; url: string };
+      return {
+        url: json.url,
+        alt: local.alt,
+        storagePath: json.path,
+      };
+    }
+  } catch {
+    // Fall back to processed local payload if offline so teachers never lose their image.
+  }
+  return local;
+}

@@ -308,3 +308,210 @@ test("the demo deck can be seeded with real slide ids and inline source links", 
     deck.slides[3]!.image!.sourceLine,
   );
 });
+
+
+test("new persistence tables and homeroom_assets bucket enforce cross-tenant RLS and revoke anon", async (t) => {
+  const db = await database();
+  t.after(() => db.close());
+
+  for (const table of ["teacher_profiles", "deck_revisions", "ai_quota_reservations"]) {
+    assert.equal(
+      (await db.query("select has_table_privilege('anon',$1,'SELECT,INSERT,UPDATE,DELETE') as p", [table])).rows[0]!.p,
+      false,
+      `anon must not have privileges on ${table}`,
+    );
+  }
+
+  // Teacher A creates a plan/deck, profile, revision, quota reservation, and homeroom_assets object
+  await asUser(db, A, "select create_blank_plan('Atoms',1,'deck')");
+  const deckId = String((await asUser(db, A, "select id from decks")).rows[0]!.id);
+
+  await asUser(
+    db,
+    A,
+    "insert into teacher_profiles(user_id, style_summary, style_sample_name, style_sample_type, preferences) values($1::uuid, 'Concise bullets', 'chem.pptx', 'pptx', $2::jsonb)",
+    [A, JSON.stringify({ defaultTheme: "science-lab" })],
+  );
+  await asUser(
+    db,
+    A,
+    "insert into deck_revisions(deck_id, user_id, version, reason, title, slides) values($1::uuid, $2::uuid, 1, 'manual', 'Atoms', '[]'::jsonb)",
+    [deckId, A],
+  );
+  await asUser(
+    db,
+    A,
+    "insert into storage.objects(bucket_id, name) values('homeroom_assets', $1)",
+    [`${A}/${deckId}/diagram.png`],
+  );
+
+  // Teacher B cannot see any of Teacher A's rows or storage objects
+  assert.equal((await asUser(db, B, "select * from teacher_profiles")).rows.length, 0);
+  assert.equal((await asUser(db, B, "select * from deck_revisions")).rows.length, 0);
+  assert.equal((await asUser(db, B, "select * from storage.objects where bucket_id = 'homeroom_assets'")).rows.length, 0);
+
+  // Teacher B cannot insert into Teacher A's profile, revisions, or homeroom_assets folder
+  await assert.rejects(
+    asUser(db, B, "insert into teacher_profiles(user_id, style_summary) values($1::uuid, 'Steal')", [A]),
+  );
+  await assert.rejects(
+    asUser(
+      db,
+      B,
+      "insert into deck_revisions(deck_id, user_id, version, reason, title, slides) values($1::uuid, $2::uuid, 1, 'manual', 'Steal', '[]'::jsonb)",
+      [deckId, B],
+    ),
+  );
+  await assert.rejects(
+    asUser(
+      db,
+      B,
+      "insert into storage.objects(bucket_id, name) values('homeroom_assets', $1)",
+      [`${A}/${deckId}/evil.png`],
+    ),
+  );
+});
+
+test("save_editor_deck_v2 enforces optimistic concurrency (VERSION_CONFLICT) and mutation idempotency", async (t) => {
+  const db = await database();
+  t.after(() => db.close());
+
+  await asUser(db, A, "select create_blank_plan('Gravity',1,'deck')");
+  const slideRow = (await asUser(db, A, "select id, deck_id from slides")).rows[0]!;
+  const slideId = String(slideRow.id);
+  const deckId = String(slideRow.deck_id);
+
+  const slidesJson = JSON.stringify([
+    {
+      id: slideId,
+      locked: false,
+      marked: false,
+      elements: [{ id: "title", kind: "title", text: "Gravity v2", position: 0 }],
+      animations: [],
+      citations: [],
+    },
+  ]);
+
+  // First v2 save: expected_version = 1 -> succeeds, bumps to version 2
+  const r1 = (
+    await asUser(db, A, "select save_editor_deck_v2($1::uuid, 1, $2::jsonb, 'Gravity v2', 'mut-1') as res", [
+      deckId,
+      slidesJson,
+    ])
+  ).rows[0]!.res as { ok: boolean; version: number; idempotent: boolean };
+  assert.equal(r1.ok, true);
+  assert.equal(r1.version, 2);
+  assert.equal(r1.idempotent, false);
+
+  // Repeat exact same mutation_id -> idempotent success, still version 2
+  const r1Repeat = (
+    await asUser(db, A, "select save_editor_deck_v2($1::uuid, 1, $2::jsonb, 'Gravity v2', 'mut-1') as res", [
+      deckId,
+      slidesJson,
+    ])
+  ).rows[0]!.res as { ok: boolean; version: number; idempotent: boolean };
+  assert.equal(r1Repeat.ok, true);
+  assert.equal(r1Repeat.version, 2);
+  assert.equal(r1Repeat.idempotent, true);
+
+  // New mutation with stale expected_version = 1 -> VERSION_CONFLICT reporting currentVersion = 2
+  const conflict = (
+    await asUser(db, A, "select save_editor_deck_v2($1::uuid, 1, $2::jsonb, 'Stale', 'mut-stale') as res", [
+      deckId,
+      slidesJson,
+    ])
+  ).rows[0]!.res as { ok: boolean; code: string; currentVersion: number };
+  assert.equal(conflict.ok, false);
+  assert.equal(conflict.code, "VERSION_CONFLICT");
+  assert.equal(conflict.currentVersion, 2);
+
+  // Teacher B cannot save Teacher A's deck -> NOT_FOUND under RLS
+  const cross = (
+    await asUser(db, B, "select save_editor_deck_v2($1::uuid, 2, $2::jsonb, 'Hijack', 'mut-b') as res", [
+      deckId,
+      slidesJson,
+    ])
+  ).rows[0]!.res as { ok: boolean; code: string };
+  assert.equal(cross.ok, false);
+  assert.equal(cross.code, "NOT_FOUND");
+});
+
+test("reserve_ai_quota enforces caps atomically, supports idempotency, commit, release, and blocks spoofing", async (t) => {
+  const db = await database();
+  t.after(() => db.close());
+
+  const windowStart = new Date(Date.now() - 3600_000).toISOString();
+
+  // Reserve $1.50 against $2.00 cap -> succeeds
+  const res1 = (
+    await asUser(
+      db,
+      A,
+      "select reserve_ai_quota($1::uuid, 'usd', 1.5, 2.0, $2::timestamptz, 'key-1') as res",
+      [A, windowStart],
+    )
+  ).rows[0]!.res as { ok: boolean; reservationId: string; idempotent: boolean };
+  assert.equal(res1.ok, true);
+  assert.equal(res1.idempotent, false);
+
+  // Idempotent repeat returns same reservationId without double-counting
+  const res1Again = (
+    await asUser(
+      db,
+      A,
+      "select reserve_ai_quota($1::uuid, 'usd', 1.5, 2.0, $2::timestamptz, 'key-1') as res",
+      [A, windowStart],
+    )
+  ).rows[0]!.res as { ok: boolean; reservationId: string; idempotent: boolean };
+  assert.equal(res1Again.ok, true);
+  assert.equal(res1Again.reservationId, res1.reservationId);
+  assert.equal(res1Again.idempotent, true);
+
+  // Second reservation for $0.75 exceeds $2.00 cap -> QUOTA_EXCEEDED
+  const exceeded = (
+    await asUser(
+      db,
+      A,
+      "select reserve_ai_quota($1::uuid, 'usd', 0.75, 2.0, $2::timestamptz, 'key-2') as res",
+      [A, windowStart],
+    )
+  ).rows[0]!.res as { ok: boolean; code: string };
+  assert.equal(exceeded.ok, false);
+  assert.equal(exceeded.code, "QUOTA_EXCEEDED");
+
+  // Releasing res1 frees the $1.50 so key-2 now succeeds
+  const rel = (
+    await asUser(db, A, "select release_ai_quota($1::uuid) as res", [res1.reservationId])
+  ).rows[0]!.res as { ok: boolean; status: string };
+  assert.equal(rel.ok, true);
+  assert.equal(rel.status, "released");
+
+  const res2 = (
+    await asUser(
+      db,
+      A,
+      "select reserve_ai_quota($1::uuid, 'usd', 0.75, 2.0, $2::timestamptz, 'key-2') as res",
+      [A, windowStart],
+    )
+  ).rows[0]!.res as { ok: boolean; reservationId: string };
+  assert.equal(res2.ok, true);
+
+  const committed = (
+    await asUser(db, A, "select commit_ai_quota($1::uuid, 0.50) as res", [res2.reservationId])
+  ).rows[0]!.res as { ok: boolean; status: string };
+  assert.equal(committed.ok, true);
+  assert.equal(committed.status, "committed");
+
+  // Teacher B cannot spoof Teacher A's user_id or read Teacher A's reservations
+  const spoof = (
+    await asUser(
+      db,
+      B,
+      "select reserve_ai_quota($1::uuid, 'usd', 0.1, 2.0, $2::timestamptz, 'spoof-1') as res",
+      [A, windowStart],
+    )
+  ).rows[0]!.res as { ok: boolean; code: string };
+  assert.equal(spoof.ok, false);
+  assert.equal(spoof.code, "UNAUTHORIZED");
+  assert.equal((await asUser(db, B, "select * from ai_quota_reservations")).rows.length, 0);
+});

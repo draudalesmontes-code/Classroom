@@ -15,7 +15,11 @@ import { gatherFile, gatherUrl, safeFilename } from "@/lib/sources/gather";
 import { cleanNotes, MAX_CONTEXT_SOURCES, type ContextSource, type DeckOutline, type RegeneratedSlide } from "@/lib/editor/context-files";
 import { regenerateUnlocked } from "@/lib/regenerate-deck";
 import { isPrompt } from "@/lib/ai/types";
-import { looksLikePdf } from "@/lib/sources/pdf";
+import { getServices } from "@/lib/container";
+import { err, type AppError, type Result } from "@/lib/domain/result";
+import { AI_RATE_LIMIT } from "@/lib/domain/rate-limiter";
+import { validateUploadedFile } from "@/lib/domain/upload-validation";
+import type { SaveDeckOutcome } from "@/lib/ports/deck-repository";
 import { extractPdfImages } from "@/lib/sources/pdf-images";
 import { MONTHLY_IMAGES } from "@/lib/editor/images";
 
@@ -28,12 +32,32 @@ async function owner() {
   return session.teacher.id;
 }
 
-export async function persist(deck: EditorDeck) {
+export async function persistDeck(
+  deck: EditorDeck,
+  expectedVersion: number,
+  mutationId?: string,
+): Promise<Result<SaveDeckOutcome, AppError>> {
+  const session = await teacherContext();
+  if (!session.ok) return err("UNAUTHORIZED", sessionMessage());
+  return getServices().autosave.saveDeck({
+    userId: session.teacher.id,
+    deck,
+    expectedVersion,
+    mutationId,
+  });
+}
+
+export async function persist(deck: EditorDeck): Promise<Result<boolean, AppError>> {
+  const session = await teacherContext();
+  if (!session.ok) return err("UNAUTHORIZED", sessionMessage());
   try {
-    await saveEditorDeck(await owner(), deck);
-    return true;
-  } catch {
-    return false;
+    await saveEditorDeck(session.teacher.id, deck);
+    return { ok: true, value: true };
+  } catch (error) {
+    return err(
+      "INTERNAL_ERROR",
+      error instanceof UserError ? error.message : "Could not save deck changes.",
+    );
   }
 }
 
@@ -55,7 +79,11 @@ export async function ask(
       ? { ...emptyLessonContext(), topic: deck.title }
       : await loadLessonContext(uid, source.planId);
     const input = editorRequest(deck, selection, current, context, instruction.slice(0, 2000));
-    if (!demo) await assertBudget(uid);
+    if (!demo) {
+      const rate = await getServices().quota.checkRateLimit(uid, AI_RATE_LIMIT);
+      if (!rate.ok) throw new UserError(rate.error.message);
+      await assertBudget(uid);
+    }
     // Demos always run locally, even when a development key is configured.
     const provider = demo
       ? aiStatus().mode === "codex-local" ? new CodexLessonProvider() : new MockEditor()
@@ -68,10 +96,37 @@ export async function ask(
         };
       case "illustrate": {
         const remaining = demo ? Math.min(MONTHLY_IMAGES, source.left) : (await monthlyImageAllowance(uid)).left;
-        return {
-          image: await provider.generateIllustration({ ...input, description: instruction, remaining }),
-          left: remaining - 1,
-        };
+        if (demo) {
+          return {
+            image: await provider.generateIllustration({ ...input, description: instruction, remaining }),
+            left: remaining - 1,
+          };
+        }
+        const services = getServices();
+        const quotaRes = await services.quota.runWithQuota({
+          userId: uid,
+          kind: "image",
+          estimatedAmount: 1,
+          idempotencyKey: `illustrate:${deck.id}:${crypto.randomUUID()}`,
+          rateLimitPolicy: null, // Already checked above
+          execute: async () => {
+            const generated = await provider.generateIllustration({ ...input, description: instruction, remaining });
+            if (generated.url.startsWith("data:image/png;base64,")) {
+              const stored = await services.assets.storeAiIllustration({
+                userId: uid,
+                deckId: deck.id,
+                base64Png: generated.url,
+                description: instruction,
+              });
+              if (stored.ok) {
+                return { value: { ...generated, url: stored.value.url }, actualAmount: 1 };
+              }
+            }
+            return { value: generated, actualAmount: 1 };
+          },
+        });
+        if (!quotaRes.ok) throw new UserError(quotaRes.error.message);
+        return { image: quotaRes.value, left: Math.max(0, remaining - 1) };
       }
       case "animate":
         return { animations: await provider.suggestAnimations(input) };
@@ -151,8 +206,14 @@ export async function extractDocumentImagesFromFile(
     }
     const filename = safeFilename(pdfFile.name);
     const bytes = new Uint8Array(await pdfFile.arrayBuffer());
-    const isPdf = looksLikePdf(bytes) || filename.toLowerCase().endsWith(".pdf") || pdfFile.type === "application/pdf";
-    if (!isPdf) throw new UserError("Choose a PDF file to pull images from.");
+    const validatedPdf = await validateUploadedFile({
+      bytes,
+      filename,
+      claimedMime: pdfFile.type,
+      allowed: ["pdf"],
+      maxBytes: LIMITS.maxFileBytes,
+    });
+    if (!validatedPdf.ok) throw new UserError(validatedPdf.error.message);
     const images = await extractPdfImages(bytes, filename);
     if (!images.length) {
       return {

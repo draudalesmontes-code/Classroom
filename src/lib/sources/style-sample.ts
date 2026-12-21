@@ -1,6 +1,7 @@
 import JSZip from "jszip";
 import { UserError } from "../errors";
-import { extractPdf, looksLikePdf } from "./pdf";
+import { validateUploadedFile } from "../domain/upload-validation";
+import { extractPdf } from "./pdf";
 
 export const MAX_STYLE_SAMPLE_BYTES = 15 * 1024 * 1024; // 15 MB
 
@@ -117,6 +118,7 @@ function buildStyleSample(
 export async function extractStyleSampleFromBuffer(
   bytes: Uint8Array,
   filename: string,
+  claimedMime?: string,
 ): Promise<TeachingStyleSample> {
   if (!bytes.byteLength) {
     throw new UserError("The teaching style sample file is empty.");
@@ -124,13 +126,17 @@ export async function extractStyleSampleFromBuffer(
   if (bytes.byteLength > MAX_STYLE_SAMPLE_BYTES) {
     throw new UserError("Teaching style sample must be 15 MB or smaller.");
   }
-  const lower = filename.toLowerCase();
-  const isPptx = lower.endsWith(".pptx");
-  const isPdf = lower.endsWith(".pdf") || looksLikePdf(bytes);
-
-  if (!isPptx && !isPdf) {
+  const validated = await validateUploadedFile({
+    bytes,
+    filename,
+    claimedMime,
+    allowed: ["pptx", "pdf"],
+    maxBytes: MAX_STYLE_SAMPLE_BYTES,
+  });
+  if (!validated.ok) {
     throw new UserError("Upload a PowerPoint (.pptx) or PDF (.pdf) for your teaching style sample.");
   }
+  const isPptx = validated.value.kind === "pptx";
 
   if (isPptx) {
     let zip: JSZip;

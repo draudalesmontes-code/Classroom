@@ -20,6 +20,11 @@ import { loadDocumentImages, type Route } from "./editor-actions";
 import { Panel, type Mode } from "./panel";
 import { ContextDrawer, routeContextApi, type ContextApi } from "./context-drawer";
 import { mergeRegenerated, regenerationPlan, type RegeneratedSlide } from "@/lib/editor/context-files";
+import { useAutosave } from "@/hooks/use-autosave";
+import { RevisionDrawer } from "@/components/editor/revision-drawer";
+import { LocalRevisionRepository } from "@/lib/adapters/local";
+import { err, ok } from "@/lib/domain/result";
+import type { DeckRevision } from "@/lib/ports/revision-repository";
 import "./editor.css";
 
 const none = { kind: "none" } as const;
@@ -97,7 +102,37 @@ export function DeckEditor({ initial, route, demo, left, start = 0, seeded = fal
   const [highlight, setHighlight] = useState(0);
   const [preview, setPreview] = useState<{ steps: AnimationStep[]; runId: number }>();
   const [inserted, setInserted] = useState(false);
-  const [status, setStatus] = useState("Saved");
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const localRevRepo = useRef<LocalRevisionRepository | null>(null);
+  if (!localRevRepo.current) localRevRepo.current = new LocalRevisionRepository();
+
+  const autosave = useAutosave({
+    deckId: initial.id,
+    initialVersion: 1,
+    transport: async (input) => {
+      if (store.saveV2) return store.saveV2(input);
+      const saved = await store.save(input.deck);
+      return saved
+        ? ok({ version: input.expectedVersion + 1, updatedAt: new Date().toISOString(), idempotent: false })
+        : err("INTERNAL_ERROR", "Could not save deck changes.");
+    },
+    onRecovered: (snapshot) => {
+      setHistory((prev) => push(prev, snapshot.deck));
+    },
+  });
+
+  const statusLabel =
+    autosave.state.status === "saving"
+      ? "Saving…"
+      : autosave.state.status === "dirty"
+        ? "Unsaved changes"
+        : autosave.state.status === "offline"
+          ? "Offline — saved locally"
+          : autosave.state.status === "conflict"
+            ? "Conflict detected"
+            : autosave.state.status === "error"
+              ? "Save failed"
+              : "Saved";
   const [docImages, setDocImages] = useState<DocumentImage[]>(initialDocImages ?? []);
   const [docImagesLoaded, setDocImagesLoaded] = useState(!route);
   const [docImagesLoading, setDocImagesLoading] = useState(false);
@@ -199,12 +234,59 @@ export function DeckEditor({ initial, route, demo, left, start = 0, seeded = fal
     save(next.present);
   }
   function save(snapshot: EditorDeck) {
-    setStatus("Saving…");
-    const saving = queue.current.then(() => store.save(snapshot)).catch(() => false);
-    queue.current = saving;
-    saving.then((ok) => {
-      if (queue.current === saving) setStatus(ok ? "Saved" : "Save failed");
+    autosave.schedule(snapshot);
+    const saving = queue.current.then(async () => {
+      await autosave.flush();
+      return autosave.state.status !== "error" && autosave.state.status !== "conflict";
     });
+    queue.current = saving;
+  }
+
+  async function reloadLatestDeck() {
+    if (!route) return;
+    const res = await fetch(`/api/decks/${encodeURIComponent(deck.id)}/autosave`, { cache: "no-store" });
+    if (!res.ok) return;
+    const data = (await res.json()) as { deck: EditorDeck; version: number; updatedAt: string };
+    if (data?.deck?.slides?.length) {
+      setHistory(history(data.deck));
+      autosave.resolveWithLatest(data.version, data.updatedAt);
+    }
+  }
+
+  function saveConflictAsCopy() {
+    try {
+      const copyKey = `homeroom:conflict-copy:${deck.id}:${Date.now()}`;
+      localStorage.setItem(copyKey, JSON.stringify({ ...deck, title: `${deck.title} (Copy)` }));
+      const blob = new Blob([JSON.stringify({ ...deck, title: `${deck.title} (Copy)` }, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${(deck.title || "deck").replace(/[^a-z0-9_-]+/gi, "-")}-copy.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {}
+  }
+
+  async function handleRestoreRevision(rev: DeckRevision) {
+    if (!route) {
+      const restored: EditorDeck = { ...deck, title: rev.title, slides: rev.slides };
+      commit(push(h, restored));
+      return;
+    }
+    const res = await fetch(`/api/decks/${encodeURIComponent(deck.id)}/revisions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "restore",
+        revisionId: rev.id,
+        expectedVersion: autosave.state.version,
+        currentTheme: deck.theme,
+      }),
+    });
+    if (!res.ok) return;
+    const data = (await res.json()) as { deck: EditorDeck; version: number; updatedAt: string };
+    setHistory(push(h, data.deck));
+    autosave.resolveWithLatest(data.version, data.updatedAt);
   }
   function change(patch: Partial<EditorSlide>) {
     commit(push(h, { ...deck, slides: deck.slides.map((s) => (s.id === slide.id ? { ...s, ...patch } : s)) }));
@@ -445,9 +527,8 @@ export function DeckEditor({ initial, route, demo, left, start = 0, seeded = fal
             title="Save and return to all decks"
             onClick={async (event) => {
               event.preventDefault();
-              setStatus("Saving…");
-              const ok = await queue.current.then(() => store.save(latest.current.present)).catch(() => false);
-              if (ok) setStatus("Saved");
+              await autosave.flush({ keepalive: true });
+              
               if (demo?.onHome) demo.onHome();
               else location.assign(demo ? "/demo/mvp" : "/");
             }}
@@ -542,10 +623,26 @@ export function DeckEditor({ initial, route, demo, left, start = 0, seeded = fal
           ) : (
             <span className="context-info muted" title={context}>Sample deck</span>
           )}
+          <button
+            type="button"
+            className="soft"
+            title="Version history"
+            onClick={() => setHistoryOpen(true)}
+          >
+            History
+          </button>
           <span className="status" role="status">
-            {!pending && status === "Saved" && <Icon name="check" size={16} />}
-            {pending ? "Unsaved preview" : status}
-            {status === "Save failed" && <button onClick={() => save(h.present)}>Retry</button>}
+            {!pending && autosave.state.status === "saved" && <Icon name="check" size={16} />}
+            {pending ? "Unsaved preview" : statusLabel}
+            {autosave.state.status === "error" && (
+              <button type="button" onClick={() => void autosave.flush()}>Retry</button>
+            )}
+            {autosave.state.status === "conflict" && (
+              <>
+                <button type="button" onClick={() => void reloadLatestDeck()}>Reload Latest</button>
+                <button type="button" onClick={saveConflictAsCopy}>Save as Copy</button>
+              </>
+            )}
           </span>
           <button
             className="primary"
@@ -955,6 +1052,17 @@ export function DeckEditor({ initial, route, demo, left, start = 0, seeded = fal
           }}
         />
       )}
+      <RevisionDrawer
+        open={historyOpen}
+        deckId={deck.id}
+        isDemo={!route}
+        onClose={() => setHistoryOpen(false)}
+        onRestore={handleRestoreRevision}
+        loadDemoRevisions={async () => {
+          const res = await localRevRepo.current!.listRevisions("demo", deck.id);
+          return res.ok ? res.value : [];
+        }}
+      />
       {present && (
         <Presenter
           theme={deck.theme}

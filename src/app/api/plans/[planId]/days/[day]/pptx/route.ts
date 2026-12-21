@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { loadEditorDeck, getPlan } from "@/lib/data";
 import { isUuid } from "@/lib/ids";
 import { deckToPptx, pptxFilename, PPTX_MIME } from "@/lib/export/pptx";
+import { getServices } from "@/lib/container";
+import { EXPORT_RATE_LIMIT } from "@/lib/domain/rate-limiter";
 import { teacherContext } from "@/lib/teacher";
 
 export const runtime = "nodejs";
@@ -12,6 +14,8 @@ export async function GET(_request: Request, context: { params: Promise<{ planId
   const { planId, day } = await context.params;
   const session = await teacherContext();
   if (!session.ok) return NextResponse.json({ error: "Sign in to use Homeroom." }, { status: 401 });
+  const rate = await getServices().quota.checkRateLimit(session.teacher.id, EXPORT_RATE_LIMIT);
+  if (!rate.ok) return NextResponse.json({ error: rate.error.message }, { status: 429 });
   const dayIndex = Number(day);
   if (!isUuid(planId) || !Number.isInteger(dayIndex)) {
     return NextResponse.json({ error: "Not found." }, { status: 404 });
