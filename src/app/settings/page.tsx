@@ -38,17 +38,17 @@ export default async function SettingsPage({
         {query.saved ? <p role="status">Password saved.</p> : null}
         {query.error === "password" ? (
           <p className="alert" role="alert">
-            Use at least 8 characters, and type the same password twice.
+            Use at least 12 characters, and type the same password twice.
           </p>
         ) : null}
         <form className="stack" action={setPassword}>
           <label>
             New password
-            <input name="password" type="password" autoComplete="new-password" minLength={8} required />
+            <input name="password" type="password" autoComplete="new-password" minLength={12} required />
           </label>
           <label>
             Confirm password
-            <input name="confirm" type="password" autoComplete="new-password" minLength={8} required />
+            <input name="confirm" type="password" autoComplete="new-password" minLength={12} required />
           </label>
           <button className="button" type="submit">
             Save password

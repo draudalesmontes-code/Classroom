@@ -2,19 +2,21 @@
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { resolveSiteUrl, safeRelativePath } from "@/lib/auth/allowlist";
 import { createClient } from "@/lib/supabase/server";
 
-function originFrom(headerList: Headers): string | null {
-  const origin = headerList.get("origin");
-  if (!origin) return null;
+
+/** Pinned SITE_URL in production; localhost request origin only in local development. */
+async function siteUrl(): Promise<string | null> {
   try {
-    const url = new URL(origin);
-    const loopback = url.hostname === "localhost" || url.hostname === "127.0.0.1";
-    if (url.protocol === "https:" || (url.protocol === "http:" && loopback)) return url.origin;
+    return resolveSiteUrl({ requestOrigin: (await headers()).get("origin") });
   } catch {
     return null;
   }
-  return null;
+}
+
+function confirmUrl(base: string, next: string): string {
+  return next === "/" ? `${base}/auth/confirm` : `${base}/auth/confirm?next=${encodeURIComponent(next)}`;
 }
 
 export async function signInWithPassword(formData: FormData) {
@@ -27,16 +29,34 @@ export async function signInWithPassword(formData: FormData) {
   redirect("/");
 }
 
+export async function signInWithGoogle(formData: FormData) {
+  const supabase = await createClient();
+  if (!supabase) redirect("/login?error=config");
+  const base = await siteUrl();
+  if (!base) redirect("/login?error=config");
+  const next = safeRelativePath(String(formData.get("next") ?? ""));
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: "google",
+    options: {
+      redirectTo: confirmUrl(base, next),
+      queryParams: { prompt: "select_account" },
+    },
+  });
+  if (error || !data?.url) redirect("/login?error=oauth");
+  redirect(data.url);
+}
+
 export async function sendMagicLink(formData: FormData) {
   const email = String(formData.get("email") ?? "").trim();
   const supabase = await createClient();
   if (!supabase) redirect("/login?error=config");
-  const origin = originFrom(await headers());
+  const base = await siteUrl();
+  if (!base) redirect("/login?error=config");
   const { error } = await supabase.auth.signInWithOtp({
     email,
     options: {
       shouldCreateUser: false,
-      ...(origin ? { emailRedirectTo: `${origin}/auth/confirm` } : {}),
+      emailRedirectTo: `${base}/auth/confirm`,
     },
   });
   if (error && /rate|too many/i.test(error.message)) redirect("/login?error=wait");
@@ -46,7 +66,7 @@ export async function sendMagicLink(formData: FormData) {
 export async function setPassword(formData: FormData) {
   const password = String(formData.get("password") ?? "");
   const confirm = String(formData.get("confirm") ?? "");
-  if (password.length < 8 || password !== confirm) redirect("/settings?error=password");
+  if (password.length < 12 || password !== confirm) redirect("/settings?error=password");
   const supabase = await createClient();
   if (!supabase) redirect("/login?error=config");
   const { error } = await supabase.auth.updateUser({ password });
