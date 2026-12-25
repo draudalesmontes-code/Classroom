@@ -30,56 +30,58 @@ export default async function LoginPage({
   const error = query.error ? messages[query.error] : null;
   const openFallback = Boolean(query.sent) || query.error === "credentials" || query.error === "wait";
   return (
-    <section className="panel stack login-panel">
-      <h1>Sign in</h1>
-      <p className="lede">Homeroom is invite-only. There is no public sign-up.</p>
-      {error ? (
-        <p className="alert" role="alert">
-          {error}
-        </p>
-      ) : null}
-      {query.sent ? (
-        <p role="status">If this inbox was invited, a sign-in link is on its way. It expires in about an hour.</p>
-      ) : null}
+    <div className="login-shell">
+      <section className="panel stack login-panel">
+        <h1>Sign in</h1>
+        <p className="lede">Homeroom is invite-only. There is no public sign-up.</p>
+        {error ? (
+          <p className="alert" role="alert">
+            {error}
+          </p>
+        ) : null}
+        {query.sent ? (
+          <p role="status">If this inbox was invited, a sign-in link is on its way. It expires in about an hour.</p>
+        ) : null}
 
-      <form action={signInWithGoogle}>
-        {query.next ? <input type="hidden" name="next" value={query.next} /> : null}
-        <button className="button google-button" type="submit">
-          <span className="google-mark-wrap">
-            <GoogleMark />
-          </span>
-          Continue with Google
-        </button>
-      </form>
+        <form action={signInWithGoogle}>
+          {query.next ? <input type="hidden" name="next" value={query.next} /> : null}
+          <button className="button google-button" type="submit">
+            <span className="google-mark-wrap">
+              <GoogleMark />
+            </span>
+            Continue with Google
+          </button>
+        </form>
 
-      <details className="login-fallback" open={openFallback}>
-        <summary>Or sign in with email</summary>
-        <div className="stack login-fallback-body">
-          <form className="stack" action={signInWithPassword}>
-            <label>
-              Email
-              <input name="email" type="email" autoComplete="email" required />
-            </label>
-            <label>
-              Password
-              <input name="password" type="password" autoComplete="current-password" required />
-            </label>
-            <button className="button secondary" type="submit">
-              Sign in with password
-            </button>
-          </form>
-          <form className="stack" action={sendMagicLink}>
-            <label>
-              Email me a sign-in link
-              <input name="email" type="email" autoComplete="email" required />
-            </label>
-            <button className="button ghost" type="submit">
-              Email me a sign-in link
-            </button>
-            <p className="login-hint">Email links are limited to 2 per hour. Continue with Google is faster.</p>
-          </form>
-        </div>
-      </details>
-    </section>
+        <details className="login-fallback" open={openFallback}>
+          <summary>Or sign in with email</summary>
+          <div className="stack login-fallback-body">
+            <form className="stack" action={signInWithPassword}>
+              <label>
+                Email
+                <input name="email" type="email" autoComplete="email" required />
+              </label>
+              <label>
+                Password
+                <input name="password" type="password" autoComplete="current-password" required />
+              </label>
+              <button className="button secondary" type="submit">
+                Sign in with password
+              </button>
+            </form>
+            <form className="stack" action={sendMagicLink}>
+              <label>
+                Email me a sign-in link
+                <input name="email" type="email" autoComplete="email" required />
+              </label>
+              <button className="button ghost" type="submit">
+                Email me a sign-in link
+              </button>
+              <p className="login-hint">Email links are limited to 2 per hour. Continue with Google is faster.</p>
+            </form>
+          </div>
+        </details>
+      </section>
+    </div>
   );
 }
