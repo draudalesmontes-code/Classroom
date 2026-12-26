@@ -90,3 +90,48 @@ test("skip link is fully hidden until focused, and search shows one clear button
 test("slide rail selection count does not break mid-phrase", () => {
   assert.match(rule(".editor .rail > .row > strong"), /white-space:\s*nowrap/);
 });
+
+const slideSrc = readFileSync(new URL("../src/components/editor/slide.tsx", import.meta.url), "utf8");
+const deckEditorSrc = readFileSync(new URL("../src/app/plans/[planId]/days/[day]/deck-editor.tsx", import.meta.url), "utf8");
+
+test("text boxes get a multi-select tick box only when the slide is editable", () => {
+  assert.match(slideSrc, /\{c && !image && \(\s*<input\s+type="checkbox"\s+className="element-check"/);
+  assert.match(slideSrc, /aria-label=\{"Select " \+ label\}/);
+  assert.match(slideSrc, /checked=\{ticked\}/);
+  // Ticking toggles the id in the elements selection and returns to none when the last box is unticked.
+  assert.match(slideSrc, /function toggleTick\(\)/);
+  assert.match(slideSrc, /next\.length \? \{ kind: "elements", slideId: slide\.id, elementIds: next \} : \{ kind: "none" \}/);
+  // Clicks on the tick box do not bubble to the sheet (which clears selection) or start text editing.
+  const check = slideSrc.slice(slideSrc.indexOf('className="element-check"'), slideSrc.indexOf("onChange={() => {}}", slideSrc.indexOf('className="element-check"')));
+  assert.match(check, /onPointerDown=\{\(ev\) => ev\.stopPropagation\(\)\}/);
+  assert.match(check, /onMouseDown=\{\(ev\) => \{\s*ev\.stopPropagation\(\);/);
+  assert.match(check, /onClick=\{\(ev\) => \{\s*ev\.stopPropagation\(\);\s*toggleTick\(\);/);
+  // Shift-click multi-select is unchanged.
+  assert.match(slideSrc, /shift && !image && !slide\.elements\.some/);
+  assert.match(slideSrc, /select\(ev\.shiftKey\)/);
+  // The sheet marks an active elements selection so every tick box stays visible.
+  assert.match(slideSrc, /" multi-selecting"/);
+});
+
+test("selection chip reports the number of selected boxes and clears the selection", () => {
+  assert.match(deckEditorSrc, /\{count\} \{count === 1 \? "box" : "boxes"\} selected/);
+  assert.match(deckEditorSrc, /className="selection-chip-clear" onClick=\{\(\) => select\(none\)\}/);
+  assert.match(deckEditorSrc, /selection\.kind === "elements" &&\s*selection\.slideId === slide\.id/);
+  // The chip lives above the canvas, so it never covers slide text or the floating Regenerate button.
+  assert.doesNotMatch(slideSrc, /selection-chip/);
+  assert.match(rule(".editor .mini .selection-chip"), /margin-left:\s*auto/);
+});
+
+test("tick boxes show on hover, during multi-select, and on touch, and stay out of print", () => {
+  const base = rule(".editor .sheet.editable .element-check");
+  assert.match(base, /position:\s*absolute/);
+  assert.match(base, /opacity:\s*0/);
+  assert.match(base, /left:\s*-\d+px/);
+  assert.match(css, /\.editor \.sheet\.editable:hover \.element-check/);
+  assert.match(css, /\.editor \.sheet\.editable\.multi-selecting \.element-check/);
+  assert.match(css, /@media \(hover: none\), \(pointer: coarse\) \{\s*\.editor \.sheet\.editable \.element-check \{\s*opacity:\s*1/);
+  const printBlocks = css.split("@media print").slice(1).join("\n");
+  assert.match(printBlocks, /\.editor \.element-check,\s*\.editor \.selection-chip \{\s*display:\s*none !important/);
+  assert.match(rule(".editor .mini .selection-chip"), /background:\s*var\(--sn-accentsoft\)/);
+  assert.match(rule(".editor .mini .selection-chip"), /color:\s*var\(--sn-accentink\)/);
+});

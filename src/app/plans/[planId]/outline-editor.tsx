@@ -7,7 +7,7 @@ import { normalizeOutline, type OutlineInput } from "@/lib/forms";
 import { Icon } from "@/components/icon";
 import { SampleBanner } from "@/components/sample-banner";
 import { GenerationProgress } from "@/components/generation-progress";
-import { SLIDE_COUNT, clampSlideCount } from "@/lib/lesson-context";
+import { clampSlideCount } from "@/lib/lesson-context";
 
 type Point = { key: string; text: string };
 type Day = { key: string; title: string; objectives: string; points: Point[]; slideCount: number };
@@ -228,29 +228,12 @@ export function OutlineEditor({
                   <p className="day-topics-empty">Topics appear here once the outline is drafted.</p>
                 )}
               </div>
-              <div className="slide-stepper" role="group" aria-label={`Day ${index + 1} slide count`}>
-                <button
-                  type="button"
-                  className="stepper-button"
-                  aria-label={`Remove a slide from Day ${index + 1}`}
-                  disabled={day.slideCount <= SLIDE_COUNT.min}
-                  onClick={() => updateDay(index, { slideCount: Math.max(SLIDE_COUNT.min, day.slideCount - 1) })}
-                >
-                  −
-                </button>
-                <output className="stepper-value" aria-live="polite">
-                  <strong>{day.slideCount}</strong> slides
-                </output>
-                <button
-                  type="button"
-                  className="stepper-button"
-                  aria-label={`Add a slide to Day ${index + 1}`}
-                  disabled={day.slideCount >= SLIDE_COUNT.max}
-                  onClick={() => updateDay(index, { slideCount: Math.min(SLIDE_COUNT.max, day.slideCount + 1) })}
-                >
-                  +
-                </button>
-              </div>
+              <output
+                className="slide-count-pill"
+                aria-label={`Day ${index + 1} proposed slide count`}
+              >
+                Proposed: <strong>{day.slideCount}</strong> {day.slideCount === 1 ? "slide" : "slides"}
+              </output>
             </div>
           </section>
         ))}

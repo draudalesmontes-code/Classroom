@@ -94,3 +94,19 @@ test("sample provider writes the teacher's chosen slide count", async () => {
     assert.equal(deck.slides.length, slideCount);
   }
 });
+
+test("outline recap shows a static proposed-slides pill without stepper buttons and still passes slideCount", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile("src/app/plans/[planId]/outline-editor.tsx", "utf8");
+  const globals = await readFile("src/app/globals.css", "utf8");
+  assert.match(source, /<output\s+className="slide-count-pill"/);
+  assert.match(source, /Proposed: <strong>\{day\.slideCount\}<\/strong>/);
+  assert.doesNotMatch(source, /slide-stepper|stepper-button|stepper-value/);
+  assert.doesNotMatch(source, /Add a slide to Day|Remove a slide from Day/);
+  assert.doesNotMatch(globals, /\.stepper-button|\.slide-stepper|\.stepper-value/);
+  assert.match(globals, /\.slide-count-pill \{/);
+  // slideCount stays in the draft, the saved payload, and the generateDay call.
+  assert.match(source, /slideCount: clampSlideCount\(day\.slideCount\) \?\? startSlides/);
+  assert.match(source, /points: day\.points\.map\(\(point\) => point\.text\),\s+slideCount: day\.slideCount,/);
+  assert.match(source, /generateDay\(planId, day, retry, draft\[day - 1\]\?\.slideCount\)/);
+});

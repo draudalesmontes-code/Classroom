@@ -900,6 +900,22 @@ export function DeckEditor({ initial, route, demo, left, start = 0, seeded = fal
                 Slide {shown.position + 1} of {deck.slides.length}
               </strong>
               {shown.locked && "Skipped (locked) · Manual edits allowed"}
+              {selection.kind === "elements" &&
+                selection.slideId === slide.id &&
+                (() => {
+                  const count = selection.elementIds.filter((id) =>
+                    slide.elements.some((e) => e.id === id && e.kind !== "image"),
+                  ).length;
+                  return count >= 1 ? (
+                    <span className="selection-chip" role="status">
+                      {count} {count === 1 ? "box" : "boxes"} selected
+                      <span aria-hidden="true">&middot;</span>
+                      <button type="button" className="selection-chip-clear" onClick={() => select(none)}>
+                        Clear
+                      </button>
+                    </span>
+                  ) : null;
+                })()}
               {lockButton}
             </div>
             {pending && <strong className="preview-label">Preview - not saved yet</strong>}

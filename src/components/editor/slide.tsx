@@ -123,6 +123,12 @@ function Box({
   const ids = sel?.kind === "elements" ? sel.elementIds : [];
   const chosen = !!range || ids.includes(e.id);
   const image = e.kind === "image";
+  // Text boxes on this slide that are part of an "elements" selection (images are never multi-selected).
+  const pickedIds =
+    sel?.kind === "elements" && sel.slideId === slide.id
+      ? sel.elementIds.filter((id) => slide.elements.some((item) => item.id === id && item.kind !== "image"))
+      : [];
+  const ticked = !image && pickedIds.includes(e.id);
   const label = e.style?.callout
     ? "Callout box"
     : e.kind === "bullet"
@@ -174,6 +180,12 @@ function Box({
         : [e.id];
     c.select(next.length ? { kind: "elements", slideId: slide.id, elementIds: next } : { kind: "none" });
   }
+  function toggleTick() {
+    if (!c || image) return;
+    const next = pickedIds.includes(e.id) ? pickedIds.filter((id) => id !== e.id) : [...pickedIds, e.id];
+    if (editing) setEditing(false);
+    c.select(next.length ? { kind: "elements", slideId: slide.id, elementIds: next } : { kind: "none" });
+  }
   function highlight() {
     const selection = window.getSelection();
     if (!c || !selection || selection.isCollapsed || !selection.rangeCount) return false;
@@ -223,6 +235,25 @@ function Box({
       }
       style={{ visibility: hidden ? "hidden" : undefined }}
     >
+      {c && !image && (
+        <input
+          type="checkbox"
+          className="element-check"
+          aria-label={"Select " + label}
+          checked={ticked}
+          onPointerDown={(ev) => ev.stopPropagation()}
+          onMouseDown={(ev) => {
+            ev.stopPropagation();
+            // Keep focus where it is so ticking never starts or blurs text editing unexpectedly.
+            ev.preventDefault();
+          }}
+          onClick={(ev) => {
+            ev.stopPropagation();
+            toggleTick();
+          }}
+          onChange={() => {}}
+        />
+      )}
       <div
         key={editing ? "edit" : "read"}
         ref={ref}
@@ -348,6 +379,11 @@ export function Slide({ slide, theme, controls, play }: { theme?: DeckThemeId; s
           "sheet" +
           (controls ? " editable" : "") +
           (controls?.panelOpen ? " panel-open" : "") +
+          (controls?.selection.kind === "elements" &&
+          controls.selection.slideId === slide.id &&
+          controls.selection.elementIds.length >= 1
+            ? " multi-selecting"
+            : "") +
           (play ? " playing" : "")
         }
         onClick={() => controls?.select({ kind: "none" })}

@@ -849,7 +849,7 @@ textarea { min-height: 88px; resize: vertical; }
 
 .attach-docs-clear { background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font-size: 0.85rem; opacity: 0.8; }
 
-/* Outline day: topics covered + slide count stepper */
+/* Outline day: topics covered + proposed slide count pill */
 .day-plan { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; margin-top: 16px; padding: 14px 16px; border: 1px solid var(--sn-border); border-radius: 12px; background: var(--sn-surface, #fff); }
 .day-topics { flex: 1 1 280px; min-width: 0; }
 .day-topics-label { margin: 0 0 8px; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--sn-accentink); }
@@ -857,12 +857,7 @@ textarea { min-height: 88px; resize: vertical; }
 .day-topics-list li { overflow-wrap: anywhere; }
 .day-topics-list li::marker { color: var(--sn-accentink); }
 .day-topics-empty { margin: 0; color: var(--sn-muted); font-size: 0.9rem; }
-.slide-stepper { display: inline-flex; align-items: center; gap: 4px; padding: 4px; border: 1px solid var(--sn-border); border-radius: 999px; background: var(--sn-accentsoft); font-family: Nunito, sans-serif; }
-.stepper-button { width: 36px; height: 36px; border: 1px solid var(--sn-border); border-radius: 999px; background: var(--sn-surface, #fff); color: var(--sn-ink); font: 800 1.2rem/1 Nunito, sans-serif; cursor: pointer; }
-.stepper-button:hover:not(:disabled) { border-color: var(--sn-accent); }
-.stepper-button:focus-visible { outline: 3px solid var(--sn-accent); outline-offset: 2px; }
-.stepper-button:disabled { opacity: 0.45; cursor: not-allowed; }
-.stepper-value { min-width: 84px; text-align: center; color: var(--sn-ink); font-size: 0.92rem; font-variant-numeric: tabular-nums; }
+.slide-count-pill { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; padding: 7px 14px; border: 1px solid var(--sn-border); border-radius: 999px; background: var(--sn-accentsoft); color: var(--sn-accentink); font: 700 0.9rem/1.3 Nunito, sans-serif; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .slide-total { color: var(--sn-muted); font-weight: 700; font-variant-numeric: tabular-nums; }
 
 /* Post-deck teacher dashboard */
