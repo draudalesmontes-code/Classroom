@@ -624,7 +624,7 @@
   }
 }
 @media (max-width: 1050px) {
-  .editor .context,
+  /* Keep "Context & files" reachable on narrower laptops (1024px); the header wraps instead. */
   .editor .heading small {
     display: none;
   }
@@ -999,6 +999,641 @@
   border-color: var(--sn-primary);
 }
 
+.editor .font-trigger {
+  min-width: 138px;
+  justify-content: space-between;
+}
+
+.editor .swatch-dot {
+  width: 18px;
+  height: 14px;
+  border-radius: 4px;
+  border: 1.5px solid var(--sn-border);
+  display: inline-flex;
+  overflow: hidden;
+  flex: none;
+}
+
+.editor .swatch-dot span {
+  width: 6px;
+  height: 100%;
+  display: block;
+}
+
+.editor .picker-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 60;
+  background: var(--sn-surface);
+  border: 2px solid var(--sn-border);
+  border-radius: 14px;
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.22);
+  padding: 12px;
+  white-space: normal;
+}
+
+.editor .picker-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--sn-border);
+  font-size: 13px;
+}
+
+.editor .picker-head span {
+  color: var(--sn-muted);
+  font-size: 12px;
+}
+
+.editor .theme-gallery {
+  width: min(600px, calc(100vw - 32px));
+  max-height: min(72vh, 520px);
+  overflow-y: auto;
+}
+
+.editor .theme-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 640px) {
+  .editor .theme-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.editor .theme-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px;
+  border-radius: 10px;
+  border: 2px solid var(--sn-border);
+  background: var(--sn-soft);
+  color: var(--sn-ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.editor .theme-card:hover {
+  border-color: var(--sn-primary);
+}
+
+.editor .theme-card.active {
+  border-color: var(--sn-primary);
+  box-shadow: 0 0 0 2px var(--sn-accentsoft);
+  background: var(--sn-surface);
+}
+
+.editor .theme-preview {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 6px;
+  border: 1px solid;
+  overflow: hidden;
+}
+
+.editor .theme-preview .tp-bar {
+  position: absolute;
+  display: block;
+}
+
+.editor .theme-preview .tp-frame {
+  position: absolute;
+  inset: 5px;
+  border-radius: 4px;
+  border: 1px solid;
+  overflow: hidden;
+}
+
+.editor .theme-preview .tp-content {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  height: 100%;
+  padding: 10px 12px 8px 14px;
+}
+
+.editor .theme-preview .tp-title {
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.editor .theme-preview .tp-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.editor .theme-preview .tp-lines span {
+  display: block;
+  height: 3px;
+  border-radius: 2px;
+  opacity: 0.78;
+}
+
+.editor .theme-card-name {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.editor .font-gallery {
+  width: 260px;
+  max-height: min(65vh, 420px);
+  overflow-y: auto;
+}
+
+.editor .font-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.editor .font-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--sn-ink);
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.editor .font-option:hover {
+  background: var(--sn-soft);
+  border-color: var(--sn-border);
+}
+
+.editor .font-option.active {
+  background: var(--sn-accentsoft);
+  border-color: var(--sn-primary);
+  font-weight: 700;
+}
+
+/* Slide Rail Bulk Lock Bar & Per-Slide Lock Icon */
+.editor .rail-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 8px;
+  border-radius: 10px;
+  background: var(--sn-surface);
+  border: 2px solid var(--sn-primary);
+}
+
+.editor .rail-bulk .chip {
+  font-size: 12px;
+  padding: 4px 8px;
+  min-height: 28px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.editor .thumb.is-selected {
+  background: var(--sn-accentsoft);
+  border-radius: 8px;
+  padding: 3px;
+  margin-inline: -3px;
+}
+
+.editor .thumb-num {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--sn-muted);
+}
+
+.editor .thumb-card {
+  position: relative;
+  width: 100%;
+}
+
+.editor .thumb-card .thumb-slide {
+  width: 100%;
+  padding: 0;
+  position: relative;
+  text-align: left;
+  background: var(--sn-surface);
+  display: block;
+}
+
+.editor .thumb-card .thumb-lock {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  z-index: 4;
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  min-height: 26px;
+  padding: 0;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--sn-border);
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--sn-muted);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.16);
+  cursor: pointer;
+}
+
+.editor .thumb-card .thumb-lock:hover {
+  border-color: var(--sn-primary);
+  color: var(--sn-ink);
+  background: #ffffff;
+}
+
+.editor .thumb-card .thumb-lock.locked {
+  background: var(--sn-primary);
+  border-color: var(--sn-primarydeep);
+  color: var(--sn-primaryink);
+}
+
+/* Visual Layout Gallery, Google Slides Toolbar Controls, Viewport-Safe Popovers */
+.editor header {
+  position: relative;
+  z-index: 35;
+}
+
+.editor .format {
+  z-index: 25;
+  gap: 5px;
+  padding: 6px 12px;
+}
+
+.editor .format fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.editor .format .format-scope {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--sn-muted);
+}
+
+.editor .picker-popover {
+  z-index: 75;
+}
+
+.editor .layout-gallery {
+  width: min(560px, calc(100vw - 24px));
+  overflow-y: auto;
+}
+
+.editor .layout-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 640px) {
+  .editor .layout-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.editor .layout-preview {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 6px;
+  border: 1px solid;
+  overflow: hidden;
+}
+
+.editor .font-size-group {
+  display: inline-flex;
+  align-items: center;
+  border: 2px solid var(--sn-border);
+  border-radius: 8px;
+  background: var(--sn-surface);
+  height: 34px;
+}
+
+.editor .font-size-group .size-step {
+  min-width: 26px;
+  min-height: 30px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 6px;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.editor .font-size-group .size-input {
+  width: 36px;
+  height: 28px;
+  border: 0;
+  border-inline: 1px solid var(--sn-border);
+  background: transparent;
+  color: var(--sn-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  text-align: center;
+  padding: 0 2px;
+}
+
+.editor .font-size-group .size-input:focus {
+  outline: none;
+  background: var(--sn-accentsoft);
+}
+
+.editor .size-gallery {
+  width: 104px;
+  padding: 6px;
+  overflow-y: auto;
+}
+
+.editor .size-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.editor .size-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 28px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.editor .size-option:hover {
+  background: var(--sn-soft);
+  border-color: var(--sn-border);
+}
+
+.editor .size-option.active {
+  background: var(--sn-accentsoft);
+  border-color: var(--sn-primary);
+}
+
+.editor .color-gallery {
+  width: 232px;
+  padding: 10px 12px;
+}
+
+.editor .color-reset {
+  min-height: 24px;
+  padding: 2px 8px;
+  font-size: 12px;
+  border: 1.5px solid var(--sn-border);
+  border-radius: 7px;
+  background: var(--sn-soft);
+}
+
+.editor .color-section-label {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--sn-muted);
+  margin: 6px 0 5px;
+}
+
+.editor .color-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+}
+
+.editor .highlight-grid {
+  grid-template-columns: repeat(6, 1fr);
+}
+
+.editor .color-swatch {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border-radius: 999px;
+  border: 2px solid rgba(15, 23, 42, 0.22);
+  cursor: pointer;
+}
+
+.editor .color-swatch:hover {
+  transform: scale(1.08);
+  border-color: var(--sn-ink);
+}
+
+.editor .color-swatch.active {
+  outline: 2.5px solid var(--sn-primary);
+  outline-offset: 2px;
+}
+
+.editor .element-menu {
+  width: 196px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.editor .element-menu .font-option {
+  justify-content: flex-start;
+  font-size: 13.5px;
+}
+
+/* Context & files drawer */
+.editor .context-drawer {
+  top: 16px;
+  right: 16px;
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  font-family: Nunito, sans-serif;
+  color: var(--sn-ink);
+}
+.editor .context-drawer .drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.editor .context-drawer h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 900;
+}
+.editor .context-drawer h3 {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 0 0 8px;
+  font-size: 0.98rem;
+  font-weight: 900;
+}
+.editor .context-drawer h3 small,
+.editor .context-drawer .muted,
+.editor .context-drawer .source-rows small {
+  color: var(--sn-muted);
+  font-weight: 700;
+}
+.editor .context-drawer .icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 2px solid var(--sn-border);
+  background: var(--sn-surface);
+  color: var(--sn-ink);
+  cursor: pointer;
+}
+.editor .context-drawer .regen-box {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--sn-accentsoft);
+  border: 2px solid var(--sn-border);
+}
+.editor .context-drawer .will-edit {
+  margin: 0;
+  display: grid;
+  gap: 2px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.editor .context-drawer .will-edit.blocked {
+  color: var(--sn-ink);
+}
+.editor .context-drawer .regen-box .gen-progress {
+  margin: 0;
+}
+.editor .context-drawer .source-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.editor .context-drawer .source-rows li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 2px solid var(--sn-border);
+  border-radius: 12px;
+  background: var(--sn-surface);
+}
+.editor .context-drawer .source-rows span {
+  display: grid;
+  min-width: 0;
+}
+.editor .context-drawer .source-rows b,
+.editor .context-drawer .source-rows small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.editor .context-drawer .file-drop {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px;
+  border: 2px dashed var(--sn-border);
+  border-radius: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.editor .context-drawer .file-drop input {
+  font: inherit;
+  max-width: 100%;
+}
+.editor .context-drawer .link-row {
+  display: flex;
+  gap: 8px;
+}
+.editor .context-drawer .link-row input,
+.editor .context-drawer textarea {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  padding: 9px 11px;
+  border: 2px solid var(--sn-border);
+  border-radius: 10px;
+  background: var(--sn-surface);
+  color: var(--sn-ink);
+}
+.editor .context-drawer textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  min-height: 110px;
+  margin-bottom: 8px;
+}
+.editor .context-drawer .drawer-error,
+.editor .context-drawer .drawer-done,
+.editor .context-drawer .drawer-working {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-weight: 700;
+  color: var(--sn-ink);
+  background: var(--sn-soft);
+  border: 2px solid var(--sn-border);
+}
+.editor .context-drawer .drawer-error {
+  border-color: #b42318;
+  color: #8a1c12;
+  background: #fff1ef;
+}
+.editor .context-drawer .lesson-summary summary {
+  cursor: pointer;
+  font-weight: 900;
+}
+.editor .context-drawer .lesson-summary p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.editor .regen-head .regen-count {
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: var(--sn-muted);
+}
+
 /* Editor All decks / Homeroom home navigation */
 .editor header a.home-nav {
   display: inline-flex;
@@ -1041,4 +1676,150 @@
   color: #7a3e00;
   font-weight: 700;
   & button { margin-left: auto; }
+}
+
+/* Header: keep the deck title readable. The heading is the only item that can
+   shrink, so without a floor it collapsed to a few pixels (or zero) once the
+   header filled up, and at 1024px the header overflowed the viewport. */
+.editor header {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+.editor header .heading {
+  flex: 1 1 400px;
+  min-width: min(300px, 100%);
+}
+.editor header .heading .row {
+  min-width: 0;
+}
+.editor header .heading input {
+  flex: 1 1 auto;
+  min-width: 6ch;
+  text-overflow: ellipsis;
+}
+.editor header .heading .control {
+  flex: none;
+}
+/* .context-info also styles a dialog panel (fixed width + padding); the header
+   label reused the class and reserved ~320px of empty space. */
+.editor header .context-info {
+  width: auto;
+  max-width: 18rem;
+  padding: 0;
+  max-height: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Version history drawer (previously used Tailwind utilities, which this app does not ship). */
+.revision-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: flex;
+  justify-content: flex-end;
+  background: rgba(15, 23, 42, 0.28);
+}
+.revision-drawer {
+  box-sizing: border-box;
+  height: 100%;
+  width: min(440px, 100%);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow-y: auto;
+  background: var(--sn-surface);
+  color: var(--sn-ink);
+  border-left: 2px solid var(--sn-border);
+  box-shadow: -14px 0 36px rgba(15, 23, 42, 0.2);
+  font-size: 14px;
+}
+.revision-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 2px solid var(--sn-border);
+}
+.revision-title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 900;
+}
+.revision-sub {
+  margin: 2px 0 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--sn-muted);
+}
+.revision-note {
+  margin: 0;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--sn-muted);
+}
+.revision-error {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 2px solid #b42318;
+  background: #fff1ef;
+  color: #8a1c12;
+  font-weight: 700;
+}
+.revision-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.revision-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  border: 2px solid var(--sn-border);
+  border-radius: 12px;
+  background: var(--sn-soft);
+}
+.revision-item-text {
+  min-width: 0;
+}
+.revision-item-title {
+  font-weight: 800;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.revision-restore {
+  flex: none;
+}
+
+/* Multi-select bulk bar: the slide rail is narrow (152-236px), so let the action
+   chips shrink and wrap inside the rail instead of spilling over the canvas. */
+.editor .rail-bulk {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.editor .rail-bulk .chip {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  justify-content: center;
+  white-space: nowrap;
+}
+.editor .rail > .row {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.editor .rail > .row > strong {
+  white-space: nowrap;
 }

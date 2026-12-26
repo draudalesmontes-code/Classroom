@@ -34,7 +34,7 @@ button, input, textarea { font: inherit; color: inherit; }
 .skip {
   position: absolute;
   left: 12px;
-  top: -40px;
+  top: -80px;
   background: var(--ink);
   color: white;
   padding: 8px 12px;
@@ -960,6 +960,13 @@ textarea { min-height: 88px; resize: vertical; }
 .dash-search:focus-within {
   border-color: var(--sn-accent);
   color: var(--sn-ink);
+}
+/* Hide the browser's native search clear so it does not duplicate .dash-search-clear. */
+.dash-search input[type="search"]::-webkit-search-cancel-button,
+.dash-search input[type="search"]::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
 }
 .dash-search input {
   width: 100%;

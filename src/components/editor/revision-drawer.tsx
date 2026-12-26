@@ -73,51 +73,51 @@ export function RevisionDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/25"
+      className="revision-backdrop"
       role="dialog"
       aria-label="Deck version history"
       onClick={onClose}
     >
       <div
-        className="h-full w-full max-w-md bg-white p-5 shadow-xl overflow-y-auto flex flex-col gap-4"
+        className="revision-drawer"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b pb-3">
+        <div className="revision-head">
           <div>
-            <h2 className="text-base font-semibold">Version history</h2>
-            <p className="text-xs text-neutral-500">Up to 25 recent checkpoints with 1-click restore.</p>
+            <h2 className="revision-title">Version history</h2>
+            <p className="revision-sub">Up to 25 recent checkpoints with 1-click restore.</p>
           </div>
           <button type="button" className="soft" onClick={onClose}>
             Close
           </button>
         </div>
 
-        {loading && <p className="text-sm text-neutral-500">Loading checkpoints…</p>}
-        {error && <p className="text-sm text-red-700">{error}</p>}
+        {loading && <p className="revision-note">Loading checkpoints…</p>}
+        {error && <p className="revision-error" role="alert">{error}</p>}
         {!loading && !error && revisions.length === 0 && (
-          <p className="text-sm text-neutral-500">
+          <p className="revision-note">
             No checkpoints yet. Homeroom saves automatic checkpoints every 10 minutes of active editing and before bulk AI edits.
           </p>
         )}
 
-        <ul className="flex flex-col gap-2">
+        <ul className="revision-list">
           {revisions.map((rev) => (
             <li
               key={rev.id}
-              className="rounded-lg border border-neutral-200 p-3 flex items-center justify-between gap-3"
+              className="revision-item"
             >
-              <div className="min-w-0">
-                <div className="text-sm font-medium truncate">{rev.title || "Untitled deck"}</div>
-                <div className="text-xs text-neutral-500">
+              <div className="revision-item-text">
+                <div className="revision-item-title">{rev.title || "Untitled deck"}</div>
+                <div className="revision-sub">
                   {REASON_LABEL[rev.reason]} · v{rev.version} · {rev.slides.length} slides
                 </div>
-                <div className="text-xs text-neutral-400">
+                <div className="revision-sub">
                   {new Date(rev.createdAt).toLocaleString()}
                 </div>
               </div>
               <button
                 type="button"
-                className="soft shrink-0"
+                className="soft revision-restore"
                 disabled={restoringId !== null}
                 onClick={async () => {
                   setRestoringId(rev.id);
