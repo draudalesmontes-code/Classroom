@@ -1,6 +1,7 @@
 "use client";
 
-import { resolveTheme } from "@/lib/editor/themes";
+import { ChromeLayer } from "@/components/editor/chrome-layer";
+import { chromeShapes, resolveTheme } from "@/lib/editor/themes";
 import type { DeckThemeId } from "@/lib/editor/types";
 
 export function DeckCover({
@@ -15,6 +16,7 @@ export function DeckCover({
   badge?: string;
 }) {
   const spec = resolveTheme(theme);
+  const shapes = chromeShapes(spec, "title-bullets");
 
   return (
     <div
@@ -26,38 +28,10 @@ export function DeckCover({
       }}
       aria-hidden="true"
     >
-      {spec.chrome === "top-band" && (
-        <span className="deck-cover-band" style={{ background: spec.accent }} />
-      )}
-      {spec.chrome === "left-rail" && (
-        <span className="deck-cover-rail" style={{ background: spec.accent }} />
-      )}
-      {spec.chrome === "bottom-bar" && (
-        <span className="deck-cover-bottom" style={{ background: spec.accent }} />
-      )}
-      {spec.chrome === "corner-tab" && (
-        <span className="deck-cover-tab" style={{ background: spec.accent }} />
-      )}
-      {spec.chrome === "split-header" && (
-        <span
-          className="deck-cover-split"
-          style={{ background: spec.surface, borderBottomColor: spec.border }}
-        />
-      )}
-      <div
-        className={
-          spec.chrome === "framed-card"
-            ? "deck-cover-inner framed"
-            : spec.chrome === "left-rail"
-              ? "deck-cover-inner rail-pad"
-              : "deck-cover-inner"
-        }
-        style={
-          spec.chrome === "framed-card"
-            ? { background: spec.surface, borderColor: spec.border }
-            : undefined
-        }
-      >
+      <span className="deck-cover-chrome">
+        <ChromeLayer shapes={shapes} />
+      </span>
+      <div className="deck-cover-inner">
         <div
           className="deck-cover-accent-pill"
           style={{ background: spec.accentSoft, color: spec.accent }}

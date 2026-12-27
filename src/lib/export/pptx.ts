@@ -55,8 +55,8 @@ export function pptxPalette(id: DeckThemeId = "garden"): Palette {
     accentSoft: hex6(t.accentSoft),
     border: hex6(t.border),
     onAccent: hex6(t.onAccent),
-    heading: t.pptxHeading,
-    body: t.pptxBody,
+    heading: sanitizeSlidesFont(t.pptxHeading, "Arial"),
+    body: sanitizeSlidesFont(t.pptxBody, "Arial"),
     chrome: t.chrome,
   };
 }
@@ -73,11 +73,47 @@ export function pptxFilename(title: string) {
   return (slug || "homeroom-deck") + ".pptx";
 }
 
-function resolveFontFace(fontFamily: TextStyle["fontFamily"], fallback: string): string {
-  if (fontFamily && Object.hasOwn(fonts, fontFamily)) {
-    return fonts[fontFamily][2];
+const GENERIC_CSS_FONTS = new Set([
+  "sans-serif",
+  "serif",
+  "monospace",
+  "cursive",
+  "fantasy",
+  "system-ui",
+  "ui-sans-serif",
+  "ui-serif",
+  "ui-monospace",
+  "-apple-system",
+  "blinkmacsystemfont",
+]);
+
+const SLIDES_NATIVE_FACES = new Map<string, string>(
+  Object.values(fonts).map(([, , face]) => [face.toLowerCase(), face]),
+);
+
+/**
+ * Guarantees a Google Slides / PowerPoint native typeface name with no CSS
+ * variables or generic fallback families (system-ui, ui-sans-serif, etc.).
+ */
+export function sanitizeSlidesFont(face: string | undefined, fallback = "Arial"): string {
+  if (!face) return fallback;
+  const parts = face.split(",").map((p) => p.trim().replace(/^["']|["']$/g, ""));
+  for (const part of parts) {
+    if (!part || part.startsWith("var(")) continue;
+    const lower = part.toLowerCase();
+    if (GENERIC_CSS_FONTS.has(lower)) continue;
+    const exact = SLIDES_NATIVE_FACES.get(lower);
+    if (exact) return exact;
+    return part;
   }
   return fallback;
+}
+
+function resolveFontFace(fontFamily: TextStyle["fontFamily"], fallback: string): string {
+  if (fontFamily && Object.hasOwn(fonts, fontFamily)) {
+    return sanitizeSlidesFont(fonts[fontFamily][2], "Arial");
+  }
+  return sanitizeSlidesFont(fallback, "Arial");
 }
 
 function runOptions(style: TextStyle | undefined, base: number, font: string, defaultAlign?: TextAlign) {
@@ -213,24 +249,86 @@ export async function deckToPptx(deck: EditorDeck, opts: { fetcher?: typeof fetc
     const title = titleOf(slide);
     const body = bodyOf(slide);
 
-    // 1. Render shared template chrome shapes (native PPTX vector shapes)
+    // 1. Render shared template chrome shapes (native PPTX vector shapes: rect, roundRect, ellipse, line)
     for (const shape of chromeShapes(theme, layout)) {
+      const dashType = shape.dash === "dash" ? "dash" : shape.dash === "dot" ? "sysDot" : undefined;
+      const transparency = shape.opacity != null ? Math.round((1 - Math.max(0, Math.min(1, shape.opacity))) * 100) : undefined;
+      if (shape.shape === "line") {
+        const lx = Math.max(0, Math.min(W, Number.isFinite(shape.x) ? shape.x : 0));
+        const ly = Math.max(0, Math.min(H, Number.isFinite(shape.y) ? shape.y : 0));
+        const lw = Math.max(0, Math.min(W - lx, Number.isFinite(shape.w) ? shape.w : 0));
+        const lh = Math.max(0, Math.min(H - ly, Number.isFinite(shape.h) ? shape.h : 0));
+        p.addShape("line", {
+          x: lx,
+          y: ly,
+          w: lw,
+          h: lh,
+          line: {
+            color: hex6(shape.line),
+            width: shape.linePt ?? 1,
+            ...(dashType ? { dashType } : {}),
+            ...(transparency != null ? { transparency } : {}),
+          },
+        });
+        continue;
+      }
       const box = clampBox({ x: shape.x, y: shape.y, w: shape.w, h: shape.h });
       p.addShape(shape.shape, {
         ...box,
-        fill: { color: hex6(shape.fill) },
+        ...(shape.fill
+          ? { fill: { color: hex6(shape.fill), ...(transparency != null ? { transparency } : {}) } }
+          : { fill: { type: "none" } }),
         line: shape.line
-          ? { color: hex6(shape.line), width: shape.linePt ?? 1 }
-          : { color: hex6(shape.fill), width: 0 },
+          ? {
+              color: hex6(shape.line),
+              width: shape.linePt ?? 1,
+              ...(dashType ? { dashType } : {}),
+              ...(transparency != null ? { transparency } : {}),
+            }
+          : { color: hex6(shape.fill ?? pal.background), width: 0 },
         ...(shape.shape === "roundRect" && shape.radius ? { rectRadius: shape.radius } : {}),
       });
     }
 
-    // Safe content inset accounting for template chrome
-    const leftPad = pal.chrome === "left-rail" ? 0.85 : PAD;
-    const rightPad = PAD;
-    const topPad = pal.chrome === "top-band" ? 0.55 : pal.chrome === "framed-card" ? 0.6 : 0.5;
-    const bottomPad = pal.chrome === "bottom-bar" ? 0.8 : pal.chrome === "framed-card" ? 0.6 : 0.55;
+    // Safe content inset accounting for template chrome (prevents overlap on Google Slides import)
+    const leftPad =
+      pal.chrome === "lab-notebook"
+        ? 0.96
+        : pal.chrome === "left-rail" || pal.chrome === "museum-plaque" || pal.chrome === "index-card"
+          ? 0.85
+          : pal.chrome === "blueprint" || pal.chrome === "botanical" || pal.chrome === "comic-strip"
+            ? 0.78
+            : PAD;
+    const rightPad =
+      pal.chrome === "travel-poster"
+        ? 1.55
+        : pal.chrome === "museum-plaque" || pal.chrome === "index-card"
+          ? 0.85
+          : pal.chrome === "blueprint" || pal.chrome === "botanical" || pal.chrome === "comic-strip"
+            ? 0.78
+            : PAD;
+    const topPad =
+      pal.chrome === "index-card"
+        ? 0.96
+        : pal.chrome === "broadsheet" || pal.chrome === "comic-strip" || pal.chrome === "museum-plaque"
+          ? 0.78
+          : pal.chrome === "lab-notebook" || pal.chrome === "blueprint" || pal.chrome === "botanical"
+            ? 0.68
+            : pal.chrome === "top-band"
+              ? 0.55
+              : pal.chrome === "framed-card"
+                ? 0.6
+                : 0.5;
+    const bottomPad =
+      pal.chrome === "travel-poster"
+        ? 1.35
+        : pal.chrome === "museum-plaque" || pal.chrome === "blueprint" || pal.chrome === "botanical"
+          ? 0.95
+          : pal.chrome === "bottom-bar" || pal.chrome === "comic-strip"
+            ? 0.82
+            : pal.chrome === "framed-card" || pal.chrome === "index-card"
+              ? 0.68
+              : 0.55;
     const contentW = W - leftPad - rightPad;
 
     const addTitle = (box: Box, size: number, align: TextAlign, color = pal.ink) => {
@@ -245,8 +343,9 @@ export async function deckToPptx(deck: EditorDeck, opts: { fetcher?: typeof fetc
         valign: "middle",
         wrap: true,
         fit: "shrink",
-        margin: 0,
-        fontFace: pal.heading,
+        margin: [3, 6, 3, 6],
+        lineSpacingMultiple: 1.12,
+        fontFace: sanitizeSlidesFont(pal.heading, "Arial"),
       });
     };
 
@@ -279,8 +378,9 @@ export async function deckToPptx(deck: EditorDeck, opts: { fetcher?: typeof fetc
           valign: "middle",
           wrap: true,
           fit: "shrink",
-          margin: 2,
-          fontFace: pal.body,
+          margin: [4, 6, 4, 6],
+          lineSpacingMultiple: 1.15,
+          fontFace: sanitizeSlidesFont(pal.body, "Arial"),
         },
       );
     };
@@ -296,12 +396,14 @@ export async function deckToPptx(deck: EditorDeck, opts: { fetcher?: typeof fetc
       const b = clampBox(box);
       const hasCallout = els.some((e) => e.style?.callout);
 
+      const totalChars = els.reduce((sum, e) => sum + e.text.length, 0);
+      const safeSize = totalChars > 420 || els.length >= 6 ? Math.max(13, size - 2) : totalChars > 280 ? Math.max(14, size - 1) : size;
       if (!hasCallout) {
         p.addText(
           els.map((e) => ({
             text: e.text,
             options: {
-              ...runOptions(e.style, size, pal.body, align),
+              ...runOptions(e.style, safeSize, pal.body, align),
               bullet: resolveBullet(e, mode),
               breakLine: true,
               paraSpaceAfter: 8,
@@ -314,8 +416,9 @@ export async function deckToPptx(deck: EditorDeck, opts: { fetcher?: typeof fetc
             valign: "top",
             wrap: true,
             fit: "shrink",
-            margin: 2,
-            fontFace: pal.body,
+            margin: [4, 6, 4, 6],
+            lineSpacingMultiple: 1.16,
+            fontFace: sanitizeSlidesFont(pal.body, "Arial"),
           },
         );
         return;
@@ -362,8 +465,9 @@ export async function deckToPptx(deck: EditorDeck, opts: { fetcher?: typeof fetc
               valign: "top",
               wrap: true,
               fit: "shrink",
-              margin: 2,
-              fontFace: pal.body,
+              margin: [4, 6, 4, 6],
+              lineSpacingMultiple: 1.16,
+              fontFace: sanitizeSlidesFont(pal.body, "Arial"),
             },
           );
         }

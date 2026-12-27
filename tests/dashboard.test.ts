@@ -6,6 +6,10 @@ import {
   extractDeckCover,
   filterPlans,
   formatRelativeTime,
+  recentPlans,
+  SECTION_DOT_PALETTE,
+  sectionDotColor,
+  STARTER_SECTION_SUGGESTIONS,
   totalSlides,
   type HomePlan,
 } from "../src/lib/dashboard";
@@ -252,4 +256,19 @@ test("dashboard filtering, section counts, and relative timestamps work cleanly"
   assert.equal(formatRelativeTime("2026-12-21T09:00:00.000Z", now), "3h ago");
   assert.equal(formatRelativeTime("2026-12-20T11:00:00.000Z", now), "Yesterday");
   assert.equal(formatRelativeTime("2026-12-17T12:00:00.000Z", now), "4d ago");
+});
+
+test("sectionDotColor is deterministic and recentPlans returns newest decks first", () => {
+  const c1 = sectionDotColor("sec-sci");
+  const c2 = sectionDotColor("sec-sci");
+  assert.equal(c1, c2);
+  assert.ok((SECTION_DOT_PALETTE as readonly string[]).includes(c1));
+  assert.deepEqual([...STARTER_SECTION_SUGGESTIONS], ["Period 1", "Unit 1", "Science"]);
+
+  const sample: HomePlan[] = [
+    { id: "old", title: "Old", dayCount: 1, status: "ready", updatedAt: "2026-12-10T10:00:00.000Z", sectionId: null, sourceCount: 0, days: [] },
+    { id: "newest", title: "Newest", dayCount: 1, status: "ready", updatedAt: "2026-12-25T10:00:00.000Z", sectionId: null, sourceCount: 0, days: [] },
+    { id: "mid", title: "Mid", dayCount: 1, status: "ready", updatedAt: "2026-12-18T10:00:00.000Z", sectionId: null, sourceCount: 0, days: [] },
+  ];
+  assert.deepEqual(recentPlans(sample, 2).map((p) => p.id), ["newest", "mid"]);
 });

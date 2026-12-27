@@ -50,20 +50,24 @@ export function deckDocument(input: {
         layout: "layout" in slide ? slide.layout : undefined,
         image,
       });
-      const shapes = chromeShapes(resolvedTheme, layout)
+      const shapesSvg = chromeShapes(resolvedTheme, layout)
         .map((s) => {
-          const st = {
-            left: `${(s.x / SLIDE_W) * 100}%`,
-            top: `${(s.y / SLIDE_H) * 100}%`,
-            width: `${(s.w / SLIDE_W) * 100}%`,
-            height: `${(s.h / SLIDE_H) * 100}%`,
-            background: s.fill,
-            border: s.line ? `${(s.linePt ?? 1) * 0.08}cqw solid ${s.line}` : undefined,
-            borderRadius: s.shape === "roundRect" ? "1.1cqw" : undefined,
-          };
-          return `<div class="chrome-shape" style="${css(st)}"></div>`;
+          const sw = (((s.linePt ?? 1) / 72) * 1.15).toFixed(4);
+          const dash = s.dash === "dash" ? ' stroke-dasharray="0.14 0.08"' : s.dash === "dot" ? ' stroke-dasharray="0.03 0.06"' : "";
+          const op = s.opacity != null ? ` opacity="${s.opacity}"` : "";
+          if (s.shape === "line") {
+            return `<line x1="${s.x}" y1="${s.y}" x2="${s.x + s.w}" y2="${s.y + s.h}" stroke="${escapeHtml(s.line)}" stroke-width="${sw}"${dash}${op} />`;
+          }
+          if (s.shape === "ellipse") {
+            const stroke = s.line ? ` stroke="${escapeHtml(s.line)}" stroke-width="${sw}"` : "";
+            return `<ellipse cx="${s.x + s.w / 2}" cy="${s.y + s.h / 2}" rx="${s.w / 2}" ry="${s.h / 2}" fill="${escapeHtml(s.fill ?? "none")}"${stroke}${dash}${op} />`;
+          }
+          const r = s.shape === "roundRect" ? ` rx="${s.radius ?? 0.14}" ry="${s.radius ?? 0.14}"` : "";
+          const stroke = s.line ? ` stroke="${escapeHtml(s.line)}" stroke-width="${sw}"` : "";
+          return `<rect x="${s.x}" y="${s.y}" width="${s.w}" height="${s.h}"${r} fill="${escapeHtml(s.fill ?? "none")}"${stroke}${dash}${op} />`;
         })
         .join("");
+      const shapes = `<svg class="chrome-svg" viewBox="0 0 ${SLIDE_W} ${SLIDE_H}" preserveAspectRatio="none">${shapesSvg}</svg>`;
       const body = elements.filter((e) => e.kind === "body" || e.kind === "bullet");
       const media = !!image || layout === "image-text" || layout === "image-left";
       const size = Math.min(

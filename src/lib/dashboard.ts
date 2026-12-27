@@ -105,3 +105,29 @@ export function formatRelativeTime(value: string | Date, now: Date = new Date())
   if (diffDays < 7) return `${diffDays}d ago`;
   return formatWhen(date);
 }
+
+export const SECTION_DOT_PALETTE = [
+  "#3F6244", // Garden green
+  "#A8462A", // Terracotta
+  "#B97724", // Warm ochre
+  "#2E6F7E", // Slate teal
+  "#7A4E6A", // Muted plum
+  "#5A6F3B", // Moss
+] as const;
+
+export const STARTER_SECTION_SUGGESTIONS = ["Period 1", "Unit 1", "Science"] as const;
+
+export function sectionDotColor(sectionId: string, fallbackIndex = 0): string {
+  let hash = 0;
+  for (let i = 0; i < sectionId.length; i++) {
+    hash = (hash * 31 + sectionId.charCodeAt(i)) >>> 0;
+  }
+  const idx = sectionId ? hash % SECTION_DOT_PALETTE.length : Math.abs(fallbackIndex) % SECTION_DOT_PALETTE.length;
+  return SECTION_DOT_PALETTE[idx]!;
+}
+
+export function recentPlans(plans: HomePlan[], limit = 4): HomePlan[] {
+  return [...plans]
+    .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
+    .slice(0, limit);
+}

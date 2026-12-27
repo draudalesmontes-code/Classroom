@@ -2,7 +2,9 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "@/components/icon";
+import { ChromeLayer } from "./chrome-layer";
 import {
+  chromeShapes,
   FONT_SIZE_PRESETS,
   fonts,
   formatElements,
@@ -191,44 +193,19 @@ function AnchoredPopover({
 }
 
 function ThemeMiniPreview({ spec }: { spec: DeckThemeSpec }) {
+  const shapes = chromeShapes(spec, "title-bullets");
   return (
     <span
       className="theme-preview"
       style={{
-        background: spec.chrome === "framed-card" ? spec.surface : spec.background,
+        background: spec.background,
         borderColor: spec.border,
       }}
       aria-hidden="true"
     >
-      {spec.chrome === "top-band" && (
-        <span className="tp-bar" style={{ top: 0, left: 0, right: 0, height: 6, background: spec.accent }} />
-      )}
-      {spec.chrome === "left-rail" && (
-        <span className="tp-bar" style={{ top: 0, bottom: 0, left: 0, width: 7, background: spec.accent }} />
-      )}
-      {spec.chrome === "framed-card" && (
-        <span className="tp-frame" style={{ background: spec.background, borderColor: spec.border }}>
-          <span className="tp-bar" style={{ top: 0, left: 8, width: 22, height: 3, background: spec.accent }} />
-        </span>
-      )}
-      {spec.chrome === "split-header" && (
-        <>
-          <span className="tp-bar" style={{ top: 0, left: 0, right: 0, height: 18, background: spec.surface }} />
-          <span className="tp-bar" style={{ top: 18, left: 0, right: 0, height: 2, background: spec.accent }} />
-        </>
-      )}
-      {spec.chrome === "bottom-bar" && (
-        <>
-          <span className="tp-bar" style={{ bottom: 5, left: 8, right: 8, height: 1.5, background: spec.border }} />
-          <span className="tp-bar" style={{ bottom: 4, right: 8, width: 16, height: 3.5, background: spec.accent }} />
-        </>
-      )}
-      {spec.chrome === "corner-tab" && (
-        <>
-          <span className="tp-bar" style={{ top: 0, left: 10, width: 24, height: 5, background: spec.accent }} />
-          <span className="tp-bar" style={{ bottom: 0, left: 0, right: 0, height: 4, background: spec.surface }} />
-        </>
-      )}
+      <span className="tp-chrome">
+        <ChromeLayer shapes={shapes} />
+      </span>
       <span className="tp-content">
         <span className="tp-title" style={{ color: spec.ink, fontFamily: spec.heading }}>
           Aa

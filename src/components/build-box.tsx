@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { buildBlank, createPlan, trySampleLesson } from "@/app/actions";
 import { GenerationStages } from "@/components/generation-stages";
 import { GenerationProgress } from "@/components/generation-progress";
@@ -27,6 +27,9 @@ export function BuildBox({
   const [days, setDays] = useState(5);
   const [teaching, setTeaching] = useState("");
   const [sectionId, setSectionId] = useState(selectedSection ?? "");
+  useEffect(() => {
+    setSectionId(selectedSection ?? "");
+  }, [selectedSection]);
   const [files, setFiles] = useState<File[]>([]);
   const [styleFile, setStyleFile] = useState<File | null>(null);
   const [more, setMore] = useState(false);
@@ -214,24 +217,22 @@ export function BuildBox({
           </fieldset>
         ) : null}
         <div className="build-actions">
-          {!onDemoBuild && (
-            <label className="save-to" htmlFor="section-id">
-              Save to section
-              <select
-                id="section-id"
-                name="sectionId"
-                value={sectionId}
-                onChange={(event) => setSectionId(event.target.value)}
-              >
-                <option value="">No section yet</option>
-                {sections.map((section) => (
-                  <option key={section.id} value={section.id}>
-                    {section.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
+          <label className="save-to" htmlFor="section-id">
+            Save to section
+            <select
+              id="section-id"
+              name="sectionId"
+              value={sectionId}
+              onChange={(event) => setSectionId(event.target.value)}
+            >
+              <option value="">No section yet</option>
+              {sections.map((section) => (
+                <option key={section.id} value={section.id}>
+                  {section.name}
+                </option>
+              ))}
+            </select>
+          </label>
           <div className="build-buttons">
             <button className="button" type="submit" disabled={pending !== null}>
               <Icon name="spark" size={20} color="var(--sn-primaryink)" />

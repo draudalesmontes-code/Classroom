@@ -2,23 +2,28 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createSectionClient, movePlanSection, removePlan } from "@/app/actions";
 import { signOut } from "@/app/login/actions";
 import { BuildBox } from "@/components/build-box";
 import { DeckCover } from "@/components/deck-cover";
 import { GenerationStages } from "@/components/generation-stages";
 import { Icon } from "@/components/icon";
+import { SlidesImportNote } from "@/components/slides-import-note";
 import {
   countBySection,
   filterPlans,
   formatRelativeTime,
+  recentPlans,
+  sectionDotColor,
+  STARTER_SECTION_SUGGESTIONS,
   totalSlides,
   type HomeDeck,
   type HomePlan,
   type HomeSection,
   type SectionFilter,
 } from "@/lib/dashboard";
+import { resolveTheme } from "@/lib/editor/themes";
 import { describeStages } from "@/lib/home";
 import { statusLabel } from "@/lib/labels";
 
@@ -29,9 +34,6 @@ const STEPS = [
   "Read the outline and change it before anything is locked in.",
   "Open each day's deck, then teach from the slides.",
 ];
-
-const SECTION_ICONS = ["leaf", "book", "chat", "folder"];
-const SECTION_COLORS = ["var(--sn-icon1)", "var(--sn-icon2)", "var(--sn-icon3)"];
 
 export type HomeScreenDemoHandlers = {
   onOpenPlan: (planId: string, dayIndex?: number, opts?: { present?: boolean; print?: boolean }) => void;
@@ -71,12 +73,17 @@ export function HomeScreen({
   const [sectionFilter, setSectionFilter] = useState<SectionFilter>(activeSection ?? "all");
   const [search, setSearch] = useState("");
   const [composerOpen, setComposerOpen] = useState(initialComposerOpen);
+  const [composerSectionId, setComposerSectionId] = useState<string | null>(null);
+  const [creatingSection, setCreatingSection] = useState(false);
   const [newSectionName, setNewSectionName] = useState("");
   const [sectionBusy, setSectionBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(notice);
   const [exportMenuPlanId, setExportMenuPlanId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [busyPlanId, setBusyPlanId] = useState<string | null>(null);
+  const [showSlidesTip, setShowSlidesTip] = useState(false);
+
+  const newSectionInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setSectionFilter(activeSection ?? "all");
@@ -85,6 +92,12 @@ export function HomeScreen({
   useEffect(() => {
     if (notice) setFeedback(notice);
   }, [notice]);
+
+  useEffect(() => {
+    if (creatingSection) {
+      requestAnimationFrame(() => newSectionInputRef.current?.focus());
+    }
+  }, [creatingSection]);
 
   useEffect(() => {
     if (!exportMenuPlanId) return;
@@ -105,6 +118,7 @@ export function HomeScreen({
     () => filterPlans(plans, { sectionFilter, query: search }),
     [plans, sectionFilter, search],
   );
+  const recent = useMemo(() => recentPlans(plans, 4), [plans]);
   const inProgress = plans.find(
     (plan) => plan.status === "draft" || plan.status === "outlining" || plan.status === "generating",
   );
@@ -125,10 +139,49 @@ export function HomeScreen({
     }
   }
 
-  async function handleCreateSection(event: React.FormEvent) {
-    event.preventDefault();
-    const trimmed = newSectionName.trim();
-    if (!trimmed) return;
+  function openSectionCreator() {
+    setCreatingSection(true);
+    requestAnimationFrame(() => newSectionInputRef.current?.focus());
+  }
+
+  function openNewDeck(targetSectionId?: string | null) {
+    const resolved = targetSectionId !== undefined ? targetSectionId : (currentSection?.id ?? null);
+    setComposerSectionId(resolved);
+    if (!firstVisit) {
+      setComposerOpen(true);
+    }
+    requestAnimationFrame(() => {
+      const topic = document.getElementById("topic");
+      if (topic instanceof HTMLElement) {
+        topic.scrollIntoView({ behavior: "smooth", block: "center" });
+        topic.focus();
+      }
+    });
+  }
+
+  function openPlan(plan: HomePlan, dayIndex?: number, opts?: { present?: boolean; print?: boolean }) {
+    if (demoHandlers) {
+      demoHandlers.onOpenPlan(plan.id, dayIndex, opts);
+      return;
+    }
+    if (!dayIndex) {
+      router.push(`/plans/${plan.id}`);
+      return;
+    }
+    if (opts?.print) {
+      router.push(`/plans/${plan.id}/days/${dayIndex}/print`);
+      return;
+    }
+    if (opts?.present) {
+      router.push(`/plans/${plan.id}/days/${dayIndex}?present=1`);
+      return;
+    }
+    router.push(`/plans/${plan.id}/days/${dayIndex}`);
+  }
+
+  async function createSectionByName(rawName: string) {
+    const trimmed = rawName.trim();
+    if (!trimmed || sectionBusy) return;
     setSectionBusy(true);
     setFeedback(null);
     try {
@@ -138,6 +191,7 @@ export function HomeScreen({
           setFeedback(res.error);
         } else {
           setNewSectionName("");
+          setCreatingSection(false);
           selectSection(res.section.id);
         }
       } else {
@@ -146,6 +200,7 @@ export function HomeScreen({
           setFeedback(res.error);
         } else {
           setNewSectionName("");
+          setCreatingSection(false);
           router.push(`/?section=${encodeURIComponent(res.section.id)}`);
           router.refresh();
         }
@@ -153,6 +208,11 @@ export function HomeScreen({
     } finally {
       setSectionBusy(false);
     }
+  }
+
+  async function handleCreateSection(event: React.FormEvent) {
+    event.preventDefault();
+    await createSectionByName(newSectionName);
   }
 
   async function handleMoveSection(planId: string, nextSectionId: string | null) {
@@ -218,6 +278,7 @@ export function HomeScreen({
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 10_000);
       }
+      setShowSlidesTip(true);
     } catch (err) {
       setFeedback(err instanceof Error ? err.message : "Could not export PowerPoint file.");
     } finally {
@@ -231,6 +292,8 @@ export function HomeScreen({
       : currentSection
         ? currentSection.name
         : "Your decks";
+
+  const activeBuildSection = composerSectionId ?? currentSection?.id ?? null;
 
   return (
     <div className="sunny-shell">
@@ -253,6 +316,15 @@ export function HomeScreen({
 
         <button
           type="button"
+          className="side-new-deck"
+          onClick={() => openNewDeck(currentSection?.id ?? null)}
+        >
+          <Icon name="plus" size={18} color="var(--sn-primaryink)" />
+          New deck
+        </button>
+
+        <button
+          type="button"
           className="side-link side-button"
           aria-current={sectionFilter === "all" ? "page" : undefined}
           onClick={() => selectSection("all")}
@@ -260,72 +332,137 @@ export function HomeScreen({
           <span className="side-icon" aria-hidden="true">
             <Icon name="home" size={20} />
           </span>
-          <span>All decks</span>
+          <span className="side-label">All decks</span>
           <span className="side-count">{counts.all}</span>
         </button>
 
-        {!firstVisit && (counts.unfiled > 0 || sections.length > 0) ? (
-          <button
-            type="button"
-            className="side-link side-button"
-            aria-current={sectionFilter === "unfiled" ? "page" : undefined}
-            onClick={() => selectSection("unfiled")}
-          >
-            <span className="side-icon" aria-hidden="true">
-              <Icon name="folder" size={20} />
-            </span>
-            <span>Unfiled</span>
-            <span className="side-count">{counts.unfiled}</span>
-          </button>
+        <button
+          type="button"
+          className="side-link side-button"
+          aria-current={sectionFilter === "unfiled" ? "page" : undefined}
+          onClick={() => selectSection("unfiled")}
+        >
+          <span className="side-icon" aria-hidden="true">
+            <Icon name="folder" size={20} />
+          </span>
+          <span className="side-label">Unfiled</span>
+          <span className="side-count">{counts.unfiled}</span>
+        </button>
+
+        {recent.length > 0 ? (
+          <div className="side-recent" aria-label="Recent decks">
+            <p className="side-kicker">Recent</p>
+            <ul className="side-recent-list">
+              {recent.map((plan) => (
+                <li key={plan.id}>
+                  <button
+                    type="button"
+                    className="side-recent-item"
+                    onClick={() => openPlan(plan, plan.days[0]?.dayIndex)}
+                    title={plan.title || "Untitled deck"}
+                  >
+                    <Icon name="slides" size={14} />
+                    <span className="side-label">{plan.title || "Untitled deck"}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
         ) : null}
 
-        <p className="side-kicker">My sections</p>
-        {sections.map((section, index) => {
-          const count = counts.bySection[section.id] ?? 0;
-          return (
-            <button
-              key={section.id}
-              type="button"
-              className="side-link side-button"
-              aria-current={sectionFilter === section.id ? "page" : undefined}
-              onClick={() => selectSection(section.id)}
-            >
-              <span
-                className="side-icon"
-                style={{ background: SECTION_COLORS[index % SECTION_COLORS.length] }}
-                aria-hidden="true"
-              >
-                <Icon name={SECTION_ICONS[index % SECTION_ICONS.length]!} size={20} />
-              </span>
-              <span className="side-label">{section.name}</span>
-              <span className="side-count">{count}</span>
-            </button>
-          );
-        })}
+        <div className="side-kicker-row">
+          <p className="side-kicker">My sections</p>
+          <button
+            type="button"
+            className="side-new-trigger"
+            onClick={openSectionCreator}
+            aria-expanded={creatingSection}
+          >
+            <Icon name="plus" size={14} />
+            New
+          </button>
+        </div>
 
-        <form className="side-new" onSubmit={handleCreateSection}>
-          <label>
-            <span className="visually-hidden">New section name</span>
+        {creatingSection ? (
+          <form className="side-inline-create" onSubmit={handleCreateSection}>
+            <label className="visually-hidden" htmlFor="new-section-inline">
+              New section name
+            </label>
             <input
+              ref={newSectionInputRef}
+              id="new-section-inline"
               name="name"
               type="text"
               maxLength={80}
-              placeholder="Section name"
+              placeholder="e.g. Period 1, Biology..."
               value={newSectionName}
+              disabled={sectionBusy}
               onChange={(e) => setNewSectionName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  setCreatingSection(false);
+                  setNewSectionName("");
+                }
+              }}
             />
-          </label>
-          <button type="submit" disabled={sectionBusy || !newSectionName.trim()}>
-            <Icon name="plus" size={18} />
-            New section
-          </button>
-        </form>
-
-        {isDemo ? (
-          <p className="side-hint">Demo · saved in this browser</p>
-        ) : firstVisit ? (
-          <p className="side-hint">Group decks by class or unit here.</p>
+            <div className="side-inline-actions">
+              <button
+                type="submit"
+                className="side-inline-save"
+                disabled={sectionBusy || !newSectionName.trim()}
+              >
+                {sectionBusy ? "Adding..." : "Add"}
+              </button>
+              <button
+                type="button"
+                className="side-inline-cancel"
+                onClick={() => {
+                  setCreatingSection(false);
+                  setNewSectionName("");
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
         ) : null}
+
+        {sections.length === 0 ? (
+          <div className="side-empty-sections">
+            <p className="side-empty-copy">No sections yet &mdash; group by class or unit.</p>
+            {!creatingSection ? (
+              <button type="button" className="side-empty-cta" onClick={openSectionCreator}>
+                <Icon name="plus" size={14} />
+                Create first section
+              </button>
+            ) : null}
+          </div>
+        ) : (
+          sections.map((section, index) => {
+            const count = counts.bySection[section.id] ?? 0;
+            const dotColor = sectionDotColor(section.id, index);
+            return (
+              <button
+                key={section.id}
+                type="button"
+                className="side-link side-button side-section-btn"
+                aria-current={sectionFilter === section.id ? "page" : undefined}
+                onClick={() => selectSection(section.id)}
+              >
+                <span
+                  className="side-dot"
+                  style={{ background: dotColor }}
+                  aria-hidden="true"
+                />
+                <span className="side-label">{section.name}</span>
+                <span className="side-count">{count}</span>
+              </button>
+            );
+          })
+        )}
+
+        {isDemo ? <p className="side-hint">Demo &middot; saved in this browser</p> : null}
 
         <div className="side-spacer" />
         <a className="side-help" href="#how-it-works">
@@ -345,6 +482,37 @@ export function HomeScreen({
       </aside>
 
       <div className="sunny-main">
+        {currentSection ? (
+          <nav className="dash-breadcrumb" aria-label="Section breadcrumb">
+            <div className="dash-breadcrumb-trail">
+              <button
+                type="button"
+                className="dash-breadcrumb-back"
+                onClick={() => selectSection("all")}
+              >
+                All decks
+              </button>
+              <span className="dash-breadcrumb-sep" aria-hidden="true">/</span>
+              <span className="dash-breadcrumb-current">
+                <span
+                  className="side-dot"
+                  style={{ background: sectionDotColor(currentSection.id) }}
+                  aria-hidden="true"
+                />
+                {currentSection.name}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="button secondary dash-breadcrumb-new"
+              onClick={() => openNewDeck(currentSection.id)}
+            >
+              <Icon name="plus" size={16} />
+              New deck in {currentSection.name}
+            </button>
+          </nav>
+        ) : null}
+
         {firstVisit ? (
           <>
             <div className="hello">
@@ -360,7 +528,7 @@ export function HomeScreen({
               onDemoBuild={onDemoBuild}
               sections={sections}
               firstVisit
-              selectedSection={currentSection?.id ?? null}
+              selectedSection={activeBuildSection}
             />
           </>
         ) : (
@@ -376,7 +544,10 @@ export function HomeScreen({
                 type="button"
                 className="button dash-new-btn"
                 aria-expanded={composerOpen}
-                onClick={() => setComposerOpen((open) => !open)}
+                onClick={() => {
+                  setComposerSectionId(currentSection?.id ?? null);
+                  setComposerOpen((open) => !open);
+                }}
               >
                 <Icon name={composerOpen ? "x" : "plus"} size={18} />
                 {composerOpen ? "Close builder" : "New deck"}
@@ -393,12 +564,117 @@ export function HomeScreen({
                   }}
                   sections={sections}
                   firstVisit={false}
-                  selectedSection={currentSection?.id ?? null}
+                  selectedSection={activeBuildSection}
                 />
               </div>
             ) : null}
           </>
         )}
+
+        <section className="sections-strip" aria-labelledby="your-sections-heading">
+          <div className="sections-strip-head">
+            <h2 id="your-sections-heading">Your sections</h2>
+            <span className="dash-count-pill">
+              {sections.length} {sections.length === 1 ? "section" : "sections"}
+            </span>
+          </div>
+
+          {sections.length === 0 ? (
+            <div className="sections-empty-row">
+              <button
+                type="button"
+                className="section-new-tile"
+                onClick={openSectionCreator}
+              >
+                <span className="section-new-tile-icon" aria-hidden="true">
+                  <Icon name="plus" size={18} />
+                </span>
+                <span className="section-new-tile-label">New section</span>
+              </button>
+              <div className="section-starters">
+                <span className="section-starters-label">Quick start:</span>
+                {STARTER_SECTION_SUGGESTIONS.map((name) => (
+                  <button
+                    key={name}
+                    type="button"
+                    className="section-starter-pill"
+                    disabled={sectionBusy}
+                    onClick={() => createSectionByName(name)}
+                  >
+                    <Icon name="plus" size={13} />
+                    {name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="sections-grid">
+              {sections.map((section, index) => {
+                const sectionPlans = plans.filter((p) => p.sectionId === section.id);
+                const count = counts.bySection[section.id] ?? 0;
+                const dotColor = sectionDotColor(section.id, index);
+                const active = sectionFilter === section.id;
+                const previewThemes = sectionPlans
+                  .slice(0, 3)
+                  .map((p) => resolveTheme(p.days[0]?.theme));
+
+                return (
+                  <button
+                    key={section.id}
+                    type="button"
+                    className={"section-card" + (active ? " active" : "")}
+                    aria-pressed={active}
+                    onClick={() => selectSection(active ? "all" : section.id)}
+                  >
+                    <div className="section-card-top">
+                      <span
+                        className="side-dot"
+                        style={{ background: dotColor }}
+                        aria-hidden="true"
+                      />
+                      <span className="section-card-name">{section.name}</span>
+                    </div>
+                    <div className="section-card-bars" aria-hidden="true">
+                      {previewThemes.length > 0
+                        ? previewThemes.map((spec, idx) => (
+                            <span
+                              key={idx}
+                              className="section-card-bar"
+                              style={{
+                                background: spec.surface,
+                                borderColor: spec.border,
+                              }}
+                            >
+                              <span
+                                className="section-card-bar-accent"
+                                style={{ background: spec.accent }}
+                              />
+                            </span>
+                          ))
+                        : [0, 1, 2].map((idx) => (
+                            <span key={idx} className="section-card-bar placeholder" />
+                          ))}
+                    </div>
+                    <span className="section-card-count">
+                      {count} {count === 1 ? "deck" : "decks"}
+                    </span>
+                  </button>
+                );
+              })}
+
+              <button
+                type="button"
+                className="section-new-tile"
+                onClick={openSectionCreator}
+              >
+                <span className="section-new-tile-icon" aria-hidden="true">
+                  <Icon name="plus" size={18} />
+                </span>
+                <span className="section-new-tile-label">New section</span>
+              </button>
+            </div>
+          )}
+        </section>
 
         {feedback ? (
           <p className="alert" role="alert">
@@ -464,9 +740,13 @@ export function HomeScreen({
                       Clear search
                     </button>
                   ) : (
-                    <button type="button" className="button" onClick={() => setComposerOpen(true)}>
+                    <button
+                      type="button"
+                      className="button"
+                      onClick={() => openNewDeck(currentSection?.id ?? null)}
+                    >
                       <Icon name="plus" size={16} />
-                      New deck
+                      {currentSection ? `New deck in ${currentSection.name}` : "New deck"}
                     </button>
                   )}
                 </div>
@@ -491,25 +771,7 @@ export function HomeScreen({
                     onConfirmDelete={() => handleDeletePlan(plan.id)}
                     onMoveSection={(sectionId) => handleMoveSection(plan.id, sectionId)}
                     onExportPptx={(dayIndex) => handleExportPptx(plan, dayIndex)}
-                    onOpen={(dayIndex, opts) => {
-                      if (demoHandlers) {
-                        demoHandlers.onOpenPlan(plan.id, dayIndex, opts);
-                        return;
-                      }
-                      if (!dayIndex) {
-                        router.push(`/plans/${plan.id}`);
-                        return;
-                      }
-                      if (opts?.print) {
-                        router.push(`/plans/${plan.id}/days/${dayIndex}/print`);
-                        return;
-                      }
-                      if (opts?.present) {
-                        router.push(`/plans/${plan.id}/days/${dayIndex}?present=1`);
-                        return;
-                      }
-                      router.push(`/plans/${plan.id}/days/${dayIndex}`);
-                    }}
+                    onOpen={(dayIndex, opts) => openPlan(plan, dayIndex, opts)}
                   />
                 ))}
               </ul>
@@ -532,6 +794,8 @@ export function HomeScreen({
           </ol>
         </details>
       </div>
+
+      <SlidesImportNote open={showSlidesTip} onDismiss={() => setShowSlidesTip(false)} />
     </div>
   );
 }
@@ -567,139 +831,117 @@ function DashboardCard({
   onExportPptx: (dayIndex: number) => void;
   onOpen: (dayIndex?: number, opts?: { present?: boolean; print?: boolean }) => void;
 }) {
+  const firstDay = plan.days[0];
+  const slides = totalSlides(plan);
   const title = plan.title || "Untitled plan";
-  const isWeek = plan.dayCount > 1;
-  const firstWritten = plan.days[0];
-  const hasWrittenDeck = Boolean(firstWritten);
-  const slidesCount = totalSlides(plan);
-  const primaryDay = firstWritten?.dayIndex;
-  const coverTitle = firstWritten?.coverTitle || title;
-  const coverSubtitle = firstWritten?.coverSubtitle || (isWeek ? `${plan.dayCount}-day lesson plan` : "");
-  const badgeText = isWeek
-    ? `Week · ${plan.dayCount} days`
-    : slidesCount > 0
-      ? `${slidesCount} ${slidesCount === 1 ? "slide" : "slides"}`
-      : statusLabel(plan.status);
+  const coverTitle = firstDay?.coverTitle || title;
+  const coverSubtitle = firstDay?.coverSubtitle || (plan.days.length > 1 ? `${plan.days.length}-day lesson unit` : "");
+  const badge =
+    plan.days.length > 1
+      ? `${plan.days.length} days`
+      : slides > 0
+        ? `${slides} slides`
+        : statusLabel(plan.status);
 
   return (
-    <li className={isWeek ? "dash-card dash-card-week" : "dash-card"}>
+    <li className="dash-card">
       <button
         type="button"
         className="dash-cover-btn"
-        onClick={() => onOpen(isWeek ? primaryDay : primaryDay)}
+        onClick={() => onOpen(firstDay?.dayIndex)}
         aria-label={`Open ${title}`}
       >
         <DeckCover
-          theme={firstWritten?.theme}
+          theme={firstDay?.theme}
           title={coverTitle}
           subtitle={coverSubtitle}
-          badge={badgeText}
+          badge={badge}
         />
       </button>
 
       <div className="dash-card-body">
         <div className="dash-card-top">
-          <div className="dash-badges">
-            {sectionName ? (
-              <span className="dash-badge section">
-                <Icon name="folder" size={13} />
-                {sectionName}
+          <div className="dash-card-meta">
+            <span className={`dash-status status-${plan.status}`}>{statusLabel(plan.status)}</span>
+            {sectionName ? <span className="dash-pill">{sectionName}</span> : null}
+            {plan.sourceCount > 0 ? (
+              <span className="dash-meta-item">
+                {plan.sourceCount} {plan.sourceCount === 1 ? "source" : "sources"}
               </span>
-            ) : (
-              <span className="dash-badge muted">{isWeek ? "Week plan" : "Deck"}</span>
-            )}
-            {slidesCount > 0 ? (
-              <span className="dash-meta-dot">
-                {slidesCount} {slidesCount === 1 ? "slide" : "slides"}
-              </span>
-            ) : (
-              <span className="dash-meta-dot">{statusLabel(plan.status)}</span>
-            )}
+            ) : null}
           </div>
-          <time className="dash-time" dateTime={plan.updatedAt}>
+          <span className="dash-time" title={plan.updatedAt}>
             {formatRelativeTime(plan.updatedAt)}
-          </time>
+          </span>
         </div>
 
         <h3 className="dash-card-title">
           <button
             type="button"
             className="dash-title-link"
-            onClick={() => onOpen(primaryDay)}
+            onClick={() => onOpen(firstDay?.dayIndex)}
           >
             {title}
           </button>
         </h3>
 
-        {isWeek ? (
-          <div className="dash-week-days" aria-label="Days in this week plan">
-            {Array.from({ length: plan.dayCount }, (_, index) => {
-              const dayNum = index + 1;
-              const written = plan.days.find((d) => d.dayIndex === dayNum);
-              return written ? (
-                <button
-                  key={dayNum}
-                  type="button"
-                  className="dash-day-pill ready"
-                  onClick={() => onOpen(dayNum)}
-                  title={`Open Day ${dayNum}: ${written.title}`}
-                >
-                  <span className="dash-day-num">Day {dayNum}</span>
-                  <span className="dash-day-name">{written.title}</span>
-                  {written.slideCount ? (
-                    <span className="dash-day-slides">{written.slideCount}</span>
-                  ) : null}
-                </button>
-              ) : (
-                <button
-                  key={dayNum}
-                  type="button"
-                  className="dash-day-pill pending"
-                  onClick={() => onOpen(undefined)}
-                  title={`Open outline for Day ${dayNum}`}
-                >
-                  <span className="dash-day-num">Day {dayNum}</span>
-                  <span className="dash-day-name">Draft outline</span>
-                </button>
-              );
-            })}
+        {plan.days.length > 1 ? (
+          <div className="dash-days" role="list" aria-label={`Days in ${title}`}>
+            {plan.days.map((day) => (
+              <button
+                key={day.dayIndex}
+                type="button"
+                className="dash-day-chip"
+                onClick={() => onOpen(day.dayIndex)}
+              >
+                <span className="dash-day-num">Day {day.dayIndex}</span>
+                <span className="dash-day-title">{day.title}</span>
+                {day.slideCount ? <span className="dash-day-slides">{day.slideCount}</span> : null}
+              </button>
+            ))}
           </div>
-        ) : null}
+        ) : (
+          <p className="dash-card-sub">
+            {firstDay
+              ? `${firstDay.slideCount ?? 0} slides · Ready to edit or teach`
+              : "Outline saved · Open to review and generate slides"}
+          </p>
+        )}
 
         <div className="dash-card-actions">
           <button
             type="button"
-            className="dash-btn primary"
+            className="dash-action-primary"
             disabled={busy}
-            onClick={() => onOpen(primaryDay)}
+            onClick={() => onOpen(firstDay?.dayIndex)}
           >
-            {hasWrittenDeck ? "Open" : "Open outline"}
+            <Icon name={firstDay ? "pencil" : "book"} size={15} />
+            {firstDay ? "Edit" : "Review outline"}
           </button>
 
-          {hasWrittenDeck && primaryDay ? (
+          {firstDay ? (
             <button
               type="button"
-              className="dash-btn"
+              className="dash-action-btn"
               disabled={busy}
-              onClick={() => onOpen(primaryDay, { present: true })}
-              title="Open presenter mode"
+              onClick={() => onOpen(firstDay.dayIndex, { present: true })}
             >
-              <Icon name="play" size={14} />
+              <Icon name="play" size={15} />
               Present
             </button>
           ) : null}
 
-          {hasWrittenDeck && primaryDay ? (
+          {firstDay ? (
             <div className="dash-export-wrap" onClick={(e) => e.stopPropagation()}>
               <button
                 type="button"
-                className="dash-btn"
-                disabled={busy}
+                className="dash-action-btn"
                 aria-expanded={exportOpen}
                 aria-haspopup="menu"
+                disabled={busy}
                 onClick={onToggleExport}
               >
-                <Icon name="download" size={14} />
+                <Icon name="download" size={15} />
                 Export
               </button>
               {exportOpen ? (
@@ -707,17 +949,21 @@ function DashboardCard({
                   <button
                     type="button"
                     role="menuitem"
-                    onClick={() => onExportPptx(primaryDay)}
+                    onClick={() => onExportPptx(firstDay.dayIndex)}
                   >
                     <Icon name="slides" size={15} />
-                    PowerPoint / Google Slides (.pptx)
+                    Export for Google Slides (.pptx)
                   </button>
                   <button
                     type="button"
                     role="menuitem"
                     onClick={() => {
                       onToggleExport();
-                      onOpen(primaryDay, { print: true });
+                      if (isDemo) {
+                        onOpen(firstDay.dayIndex, { print: true });
+                      } else {
+                        window.location.href = `/api/plans/${plan.id}/days/${firstDay.dayIndex}/pdf`;
+                      }
                     }}
                   >
                     <Icon name="printer" size={15} />

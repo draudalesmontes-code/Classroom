@@ -10,7 +10,15 @@ export type ChromeStyle =
   | "framed-card"
   | "split-header"
   | "bottom-bar"
-  | "corner-tab";
+  | "corner-tab"
+  | "lab-notebook"
+  | "broadsheet"
+  | "museum-plaque"
+  | "blueprint"
+  | "botanical"
+  | "comic-strip"
+  | "index-card"
+  | "travel-poster";
 
 export type DeckThemeSpec = {
   name: string;
@@ -334,6 +342,134 @@ export const themes = {
     pptxHeading: "Merriweather",
     pptxBody: "Lato",
   },
+  "lab-notebook": {
+    name: "Lab Notebook",
+    background: "#F9FBFD",
+    surface: "#ECF2F8",
+    ink: "#15253B",
+    muted: "#3B516E",
+    accent: "#B8292F",
+    accentSoft: "#FBE8E9",
+    border: "#D0DDEB",
+    onAccent: "#FFFFFF",
+    chrome: "lab-notebook",
+    heading: robotoMono,
+    body: nunito,
+    pptxHeading: "Roboto Mono",
+    pptxBody: "Nunito",
+  },
+  broadsheet: {
+    name: "Broadsheet Newspaper",
+    background: "#F8F4EA",
+    surface: "#EFE8D8",
+    ink: "#1A1714",
+    muted: "#4B4339",
+    accent: "#8E1B1B",
+    accentSoft: "#F5E3DF",
+    border: "#C7BDA8",
+    onAccent: "#FFFFFF",
+    chrome: "broadsheet",
+    heading: playfair,
+    body: lora,
+    pptxHeading: "Playfair Display",
+    pptxBody: "Lora",
+  },
+  "museum-plaque": {
+    name: "Museum Exhibit Plaque",
+    background: "#FAF6EE",
+    surface: "#EDE5D6",
+    ink: "#1F1B16",
+    muted: "#4F463B",
+    accent: "#6B4728",
+    accentSoft: "#F2E7D8",
+    border: "#B8A890",
+    onAccent: "#FFFFFF",
+    chrome: "museum-plaque",
+    heading: montserrat,
+    body: lora,
+    pptxHeading: "Montserrat",
+    pptxBody: "Lora",
+  },
+  blueprint: {
+    name: "Architectural Blueprint",
+    background: "#0E2A4D",
+    surface: "#153763",
+    ink: "#F2F8FF",
+    muted: "#B7D3F2",
+    accent: "#67E8F9",
+    accentSoft: "#163C6B",
+    border: "#3B699E",
+    onAccent: "#0A1E36",
+    chrome: "blueprint",
+    heading: robotoMono,
+    body: robotoMono,
+    pptxHeading: "Roboto Mono",
+    pptxBody: "Roboto Mono",
+  },
+  botanical: {
+    name: "Botanical Specimen",
+    background: "#FBF7EE",
+    surface: "#F1E9D6",
+    ink: "#213022",
+    muted: "#4A5641",
+    accent: "#2A5B3C",
+    accentSoft: "#E3EDE4",
+    border: "#C2B59B",
+    onAccent: "#FFFFFF",
+    chrome: "botanical",
+    heading: lora,
+    body: nunito,
+    pptxHeading: "Lora",
+    pptxBody: "Nunito",
+  },
+  "comic-strip": {
+    name: "Comic Panel Strip",
+    background: "#FFFFFF",
+    surface: "#FFF7D6",
+    ink: "#111827",
+    muted: "#374151",
+    accent: "#C81E1E",
+    accentSoft: "#E8F0FE",
+    border: "#111827",
+    onAccent: "#FFFFFF",
+    chrome: "comic-strip",
+    heading: montserrat,
+    body: nunito,
+    pptxHeading: "Montserrat",
+    pptxBody: "Nunito",
+  },
+  "index-card": {
+    name: "Index Card",
+    background: "#FFFFFF",
+    surface: "#F4ECE0",
+    ink: "#1E2430",
+    muted: "#4A5468",
+    accent: "#B91C1C",
+    accentSoft: "#EAF1FC",
+    border: "#BBD0EE",
+    onAccent: "#FFFFFF",
+    chrome: "index-card",
+    heading: courier,
+    body: lora,
+    pptxHeading: "Courier New",
+    pptxBody: "Lora",
+  },
+  "travel-poster": {
+    name: "Vintage Travel Poster",
+    background: "#FDF6E7",
+    surface: "#F5E6C8",
+    ink: "#16323B",
+    muted: "#3A545C",
+    accent: "#A83B20",
+    accentSoft: "#FBE5D8",
+    border: "#D8A84E",
+    onAccent: "#FFFFFF",
+    chrome: "travel-poster",
+    heading: raleway,
+    body: montserrat,
+    pptxHeading: "Raleway",
+    pptxBody: "Montserrat",
+  },
 } as const satisfies Record<string, DeckThemeSpec>;
 
 export type DeckThemeId = keyof typeof themes;
@@ -383,17 +519,31 @@ export function resolveLayout(slide: Pick<EditorSlide, "layout" | "image">): Sli
   return slide.layout && Object.hasOwn(layouts, slide.layout) ? slide.layout : "title-bullets";
 }
 
-export type ChromeShape = {
-  shape: "rect" | "roundRect";
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  fill: string;
-  line?: string;
-  linePt?: number;
-  radius?: number;
-};
+export type ChromeShape =
+  | {
+      shape: "rect" | "roundRect" | "ellipse";
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+      fill?: string;
+      line?: string;
+      linePt?: number;
+      radius?: number;
+      opacity?: number;
+      dash?: "solid" | "dash" | "dot";
+    }
+  | {
+      shape: "line";
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+      line: string;
+      linePt?: number;
+      opacity?: number;
+      dash?: "solid" | "dash" | "dot";
+    };
 
 /**
  * Native 16:9 vector shapes for each template's visual chrome.
@@ -448,6 +598,220 @@ export function chromeShapes(theme: DeckThemeSpec, layout: SlideLayoutId): Chrom
       return [
         { shape: "rect", x: 0.65, y: 0, w: 1.65, h: 0.24, fill: theme.accent },
         { shape: "rect", x: 0, y: SLIDE_H - 0.16, w: SLIDE_W, h: 0.16, fill: theme.surface },
+      ];
+    case "lab-notebook": {
+      const shapes: ChromeShape[] = [];
+      // Subtle graph-paper grid
+      for (let x = 0.8; x < SLIDE_W; x += 0.8) {
+        shapes.push({ shape: "line", x, y: 0, w: 0, h: SLIDE_H, line: "#E3ECF5", linePt: 0.6 });
+      }
+      for (let y = 0.75; y < SLIDE_H; y += 0.75) {
+        shapes.push({ shape: "line", x: 0, y, w: SLIDE_W, h: 0, line: "#E3ECF5", linePt: 0.6 });
+      }
+      // Red left margin rule + experiment header rule
+      shapes.push(
+        { shape: "line", x: 0.68, y: 0, w: 0, h: SLIDE_H, line: theme.accent, linePt: 1.6 },
+        { shape: "line", x: 0.68, y: 0.52, w: SLIDE_W - 1.1, h: 0, line: theme.border, linePt: 1.2 },
+        { shape: "rect", x: SLIDE_W - 1.9, y: 0.2, w: 1.48, h: 0.18, fill: theme.accentSoft, line: theme.accent, linePt: 0.75 },
+        { shape: "ellipse", x: 0.24, y: 1.65, w: 0.22, h: 0.22, fill: "#E7EEF6", line: theme.border, linePt: 0.8 },
+        { shape: "ellipse", x: 0.24, y: 3.64, w: 0.22, h: 0.22, fill: "#E7EEF6", line: theme.border, linePt: 0.8 },
+        { shape: "ellipse", x: 0.24, y: 5.63, w: 0.22, h: 0.22, fill: "#E7EEF6", line: theme.border, linePt: 0.8 },
+      );
+      return shapes;
+    }
+    case "broadsheet": {
+      const shapes: ChromeShape[] = [
+        // Dateline strip
+        { shape: "rect", x: 0.45, y: 0.2, w: SLIDE_W - 0.9, h: 0.22, fill: theme.surface },
+        // Thick + thin double masthead rules
+        { shape: "line", x: 0.45, y: 0.48, w: SLIDE_W - 0.9, h: 0, line: theme.ink, linePt: 2.2 },
+        { shape: "line", x: 0.45, y: 0.56, w: SLIDE_W - 0.9, h: 0, line: theme.ink, linePt: 0.75 },
+        // Accent masthead bar
+        { shape: "rect", x: 0.45, y: 0.2, w: 1.35, h: 0.22, fill: theme.accent },
+        // Bottom folio rule
+        { shape: "line", x: 0.45, y: 7.06, w: SLIDE_W - 0.9, h: 0, line: theme.border, linePt: 1 },
+      ];
+      if (!fullBleed) {
+        shapes.push(
+          { shape: "line", x: 0.45, y: 0.66, w: 0, h: 6.3, line: theme.border, linePt: 0.75 },
+          { shape: "line", x: SLIDE_W - 0.45, y: 0.66, w: 0, h: 6.3, line: theme.border, linePt: 0.75 },
+        );
+      }
+      return shapes;
+    }
+    case "museum-plaque":
+      return [
+        // Warm gallery-wall backdrop
+        { shape: "rect", x: 0, y: 0, w: SLIDE_W, h: SLIDE_H, fill: "#DFD5C3" },
+        // Centered cream exhibit plaque
+        {
+          shape: "rect",
+          x: 0.44,
+          y: 0.38,
+          w: SLIDE_W - 0.88,
+          h: SLIDE_H - 0.76,
+          fill: theme.background,
+          line: theme.border,
+          linePt: 1.5,
+        },
+        // Inner thin double border
+        {
+          shape: "rect",
+          x: 0.56,
+          y: 0.5,
+          w: SLIDE_W - 1.12,
+          h: SLIDE_H - 1.0,
+          line: theme.accent,
+          linePt: 0.75,
+        },
+        // Bottom exhibit caption bar
+        { shape: "rect", x: 0.57, y: 6.66, w: SLIDE_W - 1.14, h: 0.33, fill: theme.surface },
+        { shape: "line", x: 0.57, y: 6.66, w: SLIDE_W - 1.14, h: 0, line: theme.border, linePt: 0.75 },
+        // Corner mounting pins
+        { shape: "ellipse", x: 0.66, y: 0.6, w: 0.1, h: 0.1, fill: theme.accent },
+        { shape: "ellipse", x: SLIDE_W - 0.76, y: 0.6, w: 0.1, h: 0.1, fill: theme.accent },
+        { shape: "ellipse", x: 0.66, y: 6.46, w: 0.1, h: 0.1, fill: theme.accent },
+        { shape: "ellipse", x: SLIDE_W - 0.76, y: 6.46, w: 0.1, h: 0.1, fill: theme.accent },
+      ];
+    case "blueprint": {
+      const shapes: ChromeShape[] = [];
+      // Fine blueprint grid
+      for (let x = 0.8; x < SLIDE_W; x += 0.8) {
+        shapes.push({ shape: "line", x, y: 0, w: 0, h: SLIDE_H, line: "#183B68", linePt: 0.55 });
+      }
+      for (let y = 0.75; y < SLIDE_H; y += 0.75) {
+        shapes.push({ shape: "line", x: 0, y, w: SLIDE_W, h: 0, line: "#183B68", linePt: 0.55 });
+      }
+      // Outer technical border
+      shapes.push(
+        { shape: "rect", x: 0.36, y: 0.32, w: SLIDE_W - 0.72, h: SLIDE_H - 0.64, line: theme.accent, linePt: 1.1 },
+        // Bottom-right engineering title block
+        { shape: "rect", x: SLIDE_W - 3.35, y: 6.58, w: 2.99, h: 0.6, fill: theme.surface, line: theme.accent, linePt: 1 },
+        { shape: "line", x: SLIDE_W - 3.35, y: 6.88, w: 2.99, h: 0, line: theme.border, linePt: 0.75 },
+        { shape: "line", x: SLIDE_W - 1.55, y: 6.58, w: 0, h: 0.6, line: theme.border, linePt: 0.75 },
+        // Corner registration marks
+        { shape: "line", x: 0.18, y: 0.32, w: 0.14, h: 0, line: theme.accent, linePt: 1 },
+        { shape: "line", x: 0.36, y: 0.14, w: 0, h: 0.14, line: theme.accent, linePt: 1 },
+        { shape: "line", x: SLIDE_W - 0.32, y: 0.32, w: 0.14, h: 0, line: theme.accent, linePt: 1 },
+        { shape: "line", x: SLIDE_W - 0.36, y: 0.14, w: 0, h: 0.14, line: theme.accent, linePt: 1 },
+        { shape: "line", x: 0.18, y: SLIDE_H - 0.32, w: 0.14, h: 0, line: theme.accent, linePt: 1 },
+        { shape: "line", x: 0.36, y: SLIDE_H - 0.28, w: 0, h: 0.14, line: theme.accent, linePt: 1 },
+      );
+      return shapes;
+    }
+    case "botanical":
+      return [
+        // Outer & inner specimen plate frame
+        { shape: "rect", x: 0.34, y: 0.3, w: SLIDE_W - 0.68, h: SLIDE_H - 0.6, line: theme.border, linePt: 1.25 },
+        { shape: "rect", x: 0.44, y: 0.4, w: SLIDE_W - 0.88, h: SLIDE_H - 0.8, line: theme.accent, linePt: 0.75 },
+        // Top-right catalog-number tag
+        {
+          shape: "roundRect",
+          x: SLIDE_W - 1.9,
+          y: 0.22,
+          w: 1.32,
+          h: 0.3,
+          fill: theme.accentSoft,
+          line: theme.accent,
+          linePt: 0.8,
+          radius: 0.08,
+        },
+        // Bottom-right pinned herbarium specimen label card
+        {
+          shape: "rect",
+          x: SLIDE_W - 3.15,
+          y: 6.46,
+          w: 2.58,
+          h: 0.56,
+          fill: theme.surface,
+          line: theme.border,
+          linePt: 1,
+        },
+        { shape: "line", x: SLIDE_W - 2.95, y: 6.74, w: 2.18, h: 0, line: theme.border, linePt: 0.75 },
+        { shape: "ellipse", x: SLIDE_W - 1.91, y: 6.39, w: 0.12, h: 0.12, fill: theme.accent },
+      ];
+    case "comic-strip": {
+      const shapes: ChromeShape[] = [
+        // Top yellow comic caption banner
+        { shape: "rect", x: 0.34, y: 0.3, w: SLIDE_W - 0.68, h: 0.32, fill: "#FACC15", line: theme.border, linePt: 2 },
+        // Bold black outer panel frame
+        { shape: "rect", x: 0.34, y: 0.62, w: SLIDE_W - 0.68, h: 6.56, line: theme.border, linePt: 2.4 },
+        // Bottom panel divider + primary accent blocks
+        { shape: "rect", x: 0.34, y: 6.9, w: 2.4, h: 0.28, fill: "#1D4ED8", line: theme.border, linePt: 1.8 },
+        { shape: "rect", x: 2.74, y: 6.9, w: 1.6, h: 0.28, fill: theme.accent, line: theme.border, linePt: 1.8 },
+        { shape: "line", x: 4.34, y: 6.9, w: SLIDE_W - 4.68, h: 0, line: theme.border, linePt: 1.8 },
+      ];
+      // Subtle corner halftone dots (top-right and bottom-right)
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 4 - r; c++) {
+          shapes.push({
+            shape: "ellipse",
+            x: SLIDE_W - 0.62 - c * 0.18,
+            y: 0.78 + r * 0.18,
+            w: 0.08,
+            h: 0.08,
+            fill: "#FDE047",
+          });
+          shapes.push({
+            shape: "ellipse",
+            x: SLIDE_W - 0.62 - c * 0.18,
+            y: 6.66 - r * 0.18,
+            w: 0.08,
+            h: 0.08,
+            fill: "#DBEAFE",
+          });
+        }
+      }
+      return shapes;
+    }
+    case "index-card": {
+      const shapes: ChromeShape[] = [
+        // Warm desk backdrop
+        { shape: "rect", x: 0, y: 0, w: SLIDE_W, h: SLIDE_H, fill: "#E7DBC8" },
+        // White index card
+        {
+          shape: "roundRect",
+          x: 0.42,
+          y: 0.36,
+          w: SLIDE_W - 0.84,
+          h: SLIDE_H - 0.72,
+          fill: theme.background,
+          line: "#CBBBA3",
+          linePt: 1.25,
+          radius: 0.08,
+        },
+        // Red top rule
+        { shape: "line", x: 0.43, y: 1.16, w: SLIDE_W - 0.86, h: 0, line: "#DC2626", linePt: 1.6 },
+      ];
+      // Blue horizontal ruled lines
+      for (let y = 1.78; y <= 6.8; y += 0.62) {
+        shapes.push({ shape: "line", x: 0.43, y, w: SLIDE_W - 0.86, h: 0, line: "#D6E5FA", linePt: 0.8 });
+      }
+      // Top punched hole circle
+      shapes.push({
+        shape: "ellipse",
+        x: SLIDE_W / 2 - 0.17,
+        y: 0.5,
+        w: 0.34,
+        h: 0.34,
+        fill: "#E7DBC8",
+        line: "#BFA98E",
+        linePt: 1.1,
+      });
+      return shapes;
+    }
+    case "travel-poster":
+      return [
+        // Terracotta top accent strip
+        { shape: "rect", x: 0, y: 0, w: SLIDE_W, h: 0.24, fill: theme.accent },
+        // Large retro sun circle in top-right corner
+        { shape: "ellipse", x: SLIDE_W - 1.72, y: 0.42, w: 1.32, h: 1.32, fill: "#F2C15A" },
+        { shape: "ellipse", x: SLIDE_W - 1.48, y: 0.66, w: 0.84, h: 0.84, fill: "#E59F3E" },
+        // Layered retro poster color blocks at bottom
+        { shape: "rect", x: 0, y: 6.34, w: SLIDE_W, h: 0.26, fill: "#E5A93C" },
+        { shape: "rect", x: 0, y: 6.6, w: SLIDE_W, h: 0.9, fill: "#164E63" },
+        // Crisp poster accent rule
+        { shape: "line", x: 0.65, y: 6.18, w: SLIDE_W - 1.3, h: 0, line: theme.accent, linePt: 1.5 },
       ];
   }
 }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import JSZip from "jszip";
-import { deckToPptx, pptxPalette } from "../src/lib/export/pptx";
+import { deckToPptx, pptxPalette, sanitizeSlidesFont } from "../src/lib/export/pptx";
 import { fonts, layouts, themes, type DeckThemeId, type SlideLayoutId } from "../src/lib/editor/themes";
 import { textStyle } from "../src/lib/editor/themes";
 import type { EditorDeck, EditorSlide } from "../src/lib/editor/types";
@@ -65,15 +65,15 @@ function assertValidOoxmlSlide(xml: string, context: string) {
     const cy = Number(m[4]);
     assert.ok(x >= -EMU_TOLERANCE, `${context}: x out of bounds (${x})`);
     assert.ok(y >= -EMU_TOLERANCE, `${context}: y out of bounds (${y})`);
-    assert.ok(cx > 0 && cy > 0, `${context}: non-positive dimensions (${cx}x${cy})`);
+    assert.ok(cx >= 0 && cy >= 0 && (cx > 0 || cy > 0), `${context}: non-positive dimensions (${cx}x${cy})`);
     assert.ok(x + cx <= W_EMU + EMU_TOLERANCE, `${context}: right edge out of bounds (${x + cx} > ${W_EMU})`);
     assert.ok(y + cy <= H_EMU + EMU_TOLERANCE, `${context}: bottom edge out of bounds (${y + cy} > ${H_EMU})`);
   }
 }
 
-test("all 18 design templates export valid OOXML with background, chrome shapes, accent, and safe fonts", async () => {
+test("all 26 design templates export valid OOXML with background, chrome shapes, accent, and safe fonts", async () => {
   const themeIds = Object.keys(themes) as DeckThemeId[];
-  assert.equal(themeIds.length, 18);
+  assert.equal(themeIds.length, 26);
 
   for (const themeId of themeIds) {
     const pal = pptxPalette(themeId);
@@ -357,4 +357,104 @@ test("Google Slides toolbar styles (exact pt fontSize, strikethrough, text color
   assert.ok(xml.includes("<a:highlight>") && xml.includes('val="BBF7D0"'), "custom mint highlight color in OOXML");
   assert.ok(xml.includes("<a:buChar"), "bulleted list (<a:buChar) in OOXML");
   assert.ok(xml.includes("<a:buAutoNum"), "numbered list (<a:buAutoNum) in OOXML");
+});
+
+test("8 new creative templates export ellipse and line chrome shapes, Google Slides-safe fonts, margins, images, notes, and citations", async () => {
+  // Verify font sanitization strips CSS vars and generic fallbacks
+  assert.equal(sanitizeSlidesFont('var(--font-roboto-mono), "Roboto Mono", monospace'), "Roboto Mono");
+  assert.equal(sanitizeSlidesFont("ui-sans-serif, system-ui, sans-serif"), "Arial");
+  assert.equal(sanitizeSlidesFont("Playfair Display"), "Playfair Display");
+
+  const creativeWithEllipse: DeckThemeId[] = [
+    "lab-notebook",
+    "museum-plaque",
+    "botanical",
+    "comic-strip",
+    "index-card",
+    "travel-poster",
+  ];
+  const creativeWithLine: DeckThemeId[] = [
+    "lab-notebook",
+    "broadsheet",
+    "museum-plaque",
+    "blueprint",
+    "botanical",
+    "comic-strip",
+    "index-card",
+    "travel-poster",
+  ];
+
+  // Minimal valid 1x1 PNG for image + source line test
+  const png1x1 = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+    "base64",
+  );
+  const mockFetcher: typeof fetch = async () =>
+    new Response(png1x1, { status: 200, headers: { "content-type": "image/png" } });
+
+  for (const themeId of creativeWithLine) {
+    const deck: EditorDeck = {
+      title: "Creative Template " + themeId,
+      theme: themeId,
+      slides: [
+        {
+          id: "s1",
+          position: 1,
+          layout: "image-text",
+          locked: false,
+          animations: [],
+          notes: "Teacher talking point for " + themeId,
+          citations: [
+            {
+              chunkId: "c1",
+              target: "bullet",
+              targetIndex: 0,
+              claim: "Photosynthesis converts light energy into chemical energy.",
+              labelTitle: "OpenStax Biology",
+              url: "https://openstax.org/books/biology",
+              filename: null,
+              pageNumber: null,
+              excerpt: "Photosynthesis converts light energy into chemical energy.",
+            },
+          ],
+          image: {
+            url: "https://example.org/diagram.png",
+            alt: "Diagram",
+            sourceLine: "Photo: OpenStax CC BY 4.0",
+          },
+          elements: [
+            { id: "t1", kind: "title", text: "Template " + themeId, position: 0 },
+            { id: "b1", kind: "bullet", text: "First cited point [1]", position: 1 },
+            { id: "b2", kind: "bullet", text: "Second clear point", position: 2 },
+          ],
+        },
+      ],
+    };
+
+    const buf = await deckToPptx(deck, { fetcher: mockFetcher });
+    const zip = await JSZip.loadAsync(buf);
+    const slideXml = await zip.file("ppt/slides/slide1.xml")!.async("string");
+    assertValidOoxmlSlide(slideXml, "creative-" + themeId);
+
+    // Line shapes must appear as native OOXML line presets
+    assert.ok(slideXml.includes('prst="line"'), themeId + " exports native OOXML line chrome");
+    if (creativeWithEllipse.includes(themeId)) {
+      assert.ok(slideXml.includes('prst="ellipse"'), themeId + " exports native OOXML ellipse chrome");
+    }
+
+    // No generic CSS fallback families leaking into OOXML
+    assert.ok(!slideXml.includes("system-ui"), themeId + " must not emit system-ui");
+    assert.ok(!slideXml.includes("ui-sans-serif"), themeId + " must not emit ui-sans-serif");
+
+    // Safe text-box breathing room / line spacing present for Google Slides import
+    assert.ok(slideXml.includes("<a:lnSpc>"), themeId + " includes line spacing for Google Slides");
+
+    // Image + source line + speaker notes + citations present
+    assert.ok(slideXml.includes("Photo: OpenStax CC BY 4.0"), themeId + " includes image source line");
+    const notesFile = zip.file("ppt/notesSlides/notesSlide1.xml");
+    assert.ok(notesFile, themeId + " includes speaker notes slide");
+    const notesXml = await notesFile!.async("string");
+    assert.ok(notesXml.includes("Teacher talking point for " + themeId), themeId + " preserves speaker notes");
+    assert.ok(notesXml.includes("OpenStax Biology"), themeId + " preserves citation in speaker notes");
+  }
 });

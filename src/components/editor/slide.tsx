@@ -7,13 +7,12 @@ import {
   chromeShapes,
   resolveLayout,
   resolveTheme,
-  SLIDE_H,
-  SLIDE_W,
   textStyle,
   themeStyle,
   type DeckThemeId,
 } from "@/lib/editor/themes";
 import { Icon } from "../icon";
+import { ChromeLayer } from "./chrome-layer";
 import leaf from "./Leaf_Tissue_Structure.webp";
 import cell from "./Chloroplast.webp";
 import overview from "./Simple_photosynthesis_overview.webp";
@@ -389,21 +388,7 @@ export function Slide({ slide, theme, controls, play }: { theme?: DeckThemeId; s
         onClick={() => controls?.select({ kind: "none" })}
       >
         <div className="chrome-layer" aria-hidden="true">
-          {shapes.map((shape, i) => (
-            <div
-              key={i}
-              className="chrome-shape"
-              style={{
-                left: `${(shape.x / SLIDE_W) * 100}%`,
-                top: `${(shape.y / SLIDE_H) * 100}%`,
-                width: `${(shape.w / SLIDE_W) * 100}%`,
-                height: `${(shape.h / SLIDE_H) * 100}%`,
-                background: shape.fill,
-                border: shape.line ? `${(shape.linePt ?? 1) * 0.08}cqw solid ${shape.line}` : undefined,
-                borderRadius: shape.shape === "roundRect" ? "1.1cqw" : undefined,
-              }}
-            />
-          ))}
+          <ChromeLayer shapes={shapes} />
         </div>
         {slide.elements.filter((e) => e.kind === "title").map((e) => box(e))}
         <div className={"columns" + (hasMediaSlot ? " illustrated" : "")}>

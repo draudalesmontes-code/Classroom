@@ -14,6 +14,11 @@
     position: absolute;
     box-sizing: border-box;
   }
+  & .chrome-svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
   & > .element,
   & > .columns,
   & > .section-flag {
@@ -37,6 +42,30 @@
       min-height: 9cqw;
       margin-bottom: 3.4cqw;
     }
+  }
+  &[data-chrome="lab-notebook"] {
+    padding: 5.8cqw 5cqw 4.5cqw 7.2cqw;
+  }
+  &[data-chrome="broadsheet"] {
+    padding: 6.2cqw 5.5cqw 5cqw;
+  }
+  &[data-chrome="museum-plaque"] {
+    padding: 6.2cqw 6.6cqw 6.8cqw;
+  }
+  &[data-chrome="blueprint"] {
+    padding: 5.6cqw 6cqw 6.8cqw;
+  }
+  &[data-chrome="botanical"] {
+    padding: 5.8cqw 6.2cqw 6.8cqw;
+  }
+  &[data-chrome="comic-strip"] {
+    padding: 6.4cqw 5.8cqw 5.6cqw;
+  }
+  &[data-chrome="index-card"] {
+    padding: 7.4cqw 6.4cqw 5.4cqw;
+  }
+  &[data-chrome="travel-poster"] {
+    padding: 5.2cqw 11.5cqw 9.8cqw 5.8cqw;
   }
   & .title { font-family: var(--heading); }
   & .lines { font-weight: 400; }
